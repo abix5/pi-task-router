@@ -3,6 +3,46 @@
 Pi extension for previewing a model recommendation or applying it to the next user request.
 It does not intercept other tools or change their arguments.
 
+## Install and try
+
+Use Node.js 24 or newer and Pi with virtual-model support (tested with **Pi 1.7.0**;
+peer range `>=1.7.0 <2`). You need a configured classifier and at least one
+available, authenticated worker in this Pi session. No Herdr or spawn tool is required.
+
+Once the package is published, install it with `pi install npm:pi-task-router`
+and start a new Pi process. To try it from this checkout without installing the
+npm package, use `pi -e .` from the repository root instead.
+
+Save the following example as `~/.pi/agent/task-router.json` (or use your
+`PI_CODING_AGENT_DIR`). Replace the **placeholder** endpoint, classifier ID,
+worker ID, and thinking level with ones your providers actually support. Set
+`TASK_ROUTER_KEY` in your environment; do not put the credential in the file.
+
+```json
+{
+  "version": 1,
+  "classifier": {
+    "protocol": "system-one", "response": "choice-only",
+    "endpoint": "https://classifier.example/v1/systemone", "model": "decider",
+    "apiKeyEnv": "TASK_ROUTER_KEY", "timeoutMs": 2500, "maxTaskChars": 4000
+  },
+  "classes": [{"id": "review", "description": "Review a change for defects", "target": "example/reviewer", "thinking": "high"}],
+  "onFailure": {"interactive": "ask", "unattended": "block", "maxUserRetries": 0}
+}
+```
+
+First preview, then opt into routing:
+
+```sh
+pi -p '/route review this change'
+pi --model pi-task-router/auto "review this change"
+# From a checkout without a package install:
+pi -e . --model pi-task-router/auto "review this change"
+```
+
+The preview discloses bounded task text to your classifier but starts no worker.
+See [the full example](examples/task-router.json) for multiple classes and aliases.
+
 ## Route the next user request
 
 Select automatic routing with `pi --model pi-task-router/auto "your task"`, or type
