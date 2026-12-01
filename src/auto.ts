@@ -8,10 +8,10 @@ type SavedPair={model:Model;level:ThinkingLevel};
 export type LiveContext=RouterContext & {model?:Model;sessionManager:{getSessionId():string}};
 type Request={reason:string;signal?:AbortSignal};
 export type Pair={model:Model;thinkingLevel:string};
-type Input={text:string;source:string;images?:unknown[]};
+type Input={text:string;source:string;images?:unknown[];streamingBehavior?:'steer'|'followUp'};
 type AutoHost=Setters & {
   registerVirtualModel(def:{provider:string;id:string;name:string;route(req:Request,ctx:LiveContext):Promise<Pair>}):void;
-  on(event:'input',handler:(e:Input,ctx:LiveContext)=>{action:'transform';text:string;images:unknown[]}|void):void;
+  on(event:'input',handler:(e:Input,ctx:LiveContext)=>{action:'transform';text:string;images:unknown[]}|{action:'handled'}|void):void;
   on(event:'before_agent_start',handler:(e:{messageType:string;images?:unknown[]},ctx:LiveContext)=>void):void;
   on(event:'model_select',handler:(e:{model:Model},ctx:LiveContext)=>void):void;
   on(event:'thinking_level_select',handler:(e:{level:ThinkingLevel},ctx:LiveContext)=>void):void;
@@ -40,6 +40,13 @@ export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,s
   for(const event of ['session_shutdown','session_tree'] as const) pi.on(event,()=>{lifetime={};choice=undefined;invalidate();});
   pi.on('agent_end',invalidate);
   pi.on('input',(e,ctx)=>{
+    if(isAuto(ctx) && e.streamingBehavior){
+      // Pi constructs a different user message for the streaming queue. It
+      // supplies no submission ID at delivery, which may be after a model switch.
+      const message='Auto: not queued. Submit this message after the current run finishes.';
+      if(ctx.mode==='tui' && ctx.hasUI)ctx.ui.notify(message,'error');else process.stderr.write(`${message}\n`);
+      return {action:'handled'};
+    }
     invalidate();
     if(!isAuto(ctx) || e.source==='extension')return;
     // Pi carries this array unchanged from input, through template expansion, into

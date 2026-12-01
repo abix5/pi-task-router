@@ -14,6 +14,9 @@ classify anything. `/route <task>` remains a preview, not an automatic switch.
 On success, the same message goes once to the winning physical model at its
 recommended thinking level; the session keeps that pair. The **Auto** card
 records the outcome. Selecting auto again opts in for the next new task only.
+While Pi 1.7.0 is streaming, an auto-selected steer or follow-up cannot be
+matched safely to its later worker request. It is **not queued**; submit it
+after the current run finishes. Nothing is replayed automatically.
 If you change models during routing, your newer selection wins and the stale
 request is not sent. Global defaults are not changed.
 

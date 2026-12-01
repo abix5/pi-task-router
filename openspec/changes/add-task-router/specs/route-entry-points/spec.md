@@ -18,7 +18,7 @@ The router SHALL expose `route_task` with task text as its sole argument and `/r
 
 ### Requirement: Auto selects once per user request made with auto current
 
-The extension SHALL register `pi-task-router/auto` as a selectable model. Whenever that exact ID is current, whether from CLI, `/model`, or restoration, the next user message SHALL trigger one decision before its worker request. It SHALL go to the resolved concrete model with its recommended thinking, and the session SHALL retain that pair until explicitly changed. No provider SHALL receive the auto ID. A concrete selection MUST NOT trigger classification or switching; merely selecting auto, restoring it or viewing history is not a request.
+The extension SHALL register `pi-task-router/auto` as a selectable model. Whenever that exact ID is current, whether from CLI, `/model`, or restoration, the next idle user submission SHALL trigger one decision before its worker request. It SHALL go to the resolved concrete model with its recommended thinking, and the session SHALL retain that pair until explicitly changed. No provider SHALL receive the auto ID. A concrete selection MUST NOT trigger classification or switching; merely selecting auto, restoring it or viewing history is not a request.
 
 #### Scenario: Launch with auto
 - **WHEN** a caller starts `pi --model pi-task-router/auto "review the diff"` and the winning pair is eligible
@@ -31,6 +31,10 @@ The extension SHALL register `pi-task-router/auto` as a selectable model. Whenev
 #### Scenario: User changes their mind before sending
 - **WHEN** the user selects auto and then another concrete model before sending a task
 - **THEN** no automatic decision or report is produced, and the message uses that concrete selection.
+
+#### Scenario: Streaming submission lacks a delivery identity
+- **WHEN** a steering or follow-up input arrives with auto current while a Pi 1.7.0 run is streaming
+- **THEN** the router SHALL visibly decline it before it enters the host queue, request an explicit fresh submission after the run, and neither classify nor dispatch the declined text, even if the model subsequently changes.
 
 #### Scenario: No new user input is available
 - **WHEN** auto is selected but a retry, tool continuation or other internal request has no new user message

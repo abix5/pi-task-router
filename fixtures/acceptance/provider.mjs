@@ -1,6 +1,8 @@
 import {createAssistantMessageEventStream} from '@earendil-works/pi-ai';
 
 export default function fakeProvider(pi) {
+  let releaseStream;
+  pi.registerCommand('fixture-release-stream',{handler:()=>releaseStream?.()});
   globalThis.fetch = globalThis.fixtureFetch;
   if (process.env.NATIVE_CLASSIFIER) pi.registerProvider('typesafe',{baseUrl:'https://classifier.example/v1',apiKey:'offline-fixture'});
   const cost = {input:0,output:0,cacheRead:0,cacheWrite:0};
@@ -18,8 +20,8 @@ export default function fakeProvider(pi) {
         content:call?[{type:'toolCall',id:'call-1',...call}]:[{type:'text',text:'ok'}]};
       const stream = createAssistantMessageEventStream();
       stream.push({type:'start',partial:msg});
-      stream.push({type:'done',reason:msg.stopReason,message:msg});
-      stream.end();
+      const finish=()=>{stream.push({type:'done',reason:msg.stopReason,message:msg});stream.end();};
+      if(process.env.HOLD_PHYSICAL && text==='hold physical'){releaseStream=finish;record('stream-wait');}else finish();
       return stream;
     },
   });
