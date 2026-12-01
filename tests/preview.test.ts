@@ -9,12 +9,12 @@ const policy = parseConfig({version:1, classifier:{protocol:'pi-registry',ref:'e
   classes:[{id:'review',description:'review a change',target:'example/latest/review'}],
   onFailure:{interactive:'ask',unattended:'block',maxUserRetries:1}});
 
-function setup(child = false) {
+function setup(child = false, config = policy) {
   const h = offlineHarness('review');
   const commands = new Map<string, RouteCommand>();
   const notices: string[] = [];
-  let loads = 0;
-  const ctx = {model:{provider:'example',id:'parent'}, hasUI:true, ui:{notify:(text:string) => { notices.push(text); }},
+  let loads = 0; let shutdown!: () => void;
+  const ctx = {model:{provider:'example',id:'parent'}, hasUI:true, ui:{select:async (_title:string,_options:string[],_opts:{signal:AbortSignal}):Promise<string|undefined> => undefined,notify:(text:string) => { notices.push(text); }},
     modelRegistry:{...fakeRegistry([{provider:'example',id:'latest/review',api:'mock',authenticated:true}]),
       findOfType:() => ({}), classify:async (_model:unknown, input:{state:{task:string};questions:{class:{criteria:Record<string,string>}}}, opts:{signal:AbortSignal}) => {
         const choice = await h.at('existing-parent','preview').classifier({task:input.state.task,criteria:input.questions.class.criteria},opts.signal);
@@ -22,9 +22,9 @@ function setup(child = false) {
       }}};
   const previous = process.env.PI_HERDR_AGENTS_SESSION;
   if (child) process.env.PI_HERDR_AGENTS_SESSION = 'child'; else delete process.env.PI_HERDR_AGENTS_SESSION;
-  try { taskRouter({...h.pi, registerCommand:(name:string,cmd:RouteCommand) => commands.set(name,cmd)}, async () => { loads++; return policy; }); }
+  try { taskRouter({...h.pi, on(_event,handler) {shutdown = handler;}, registerCommand:(name:string,cmd:RouteCommand) => commands.set(name,cmd)}, async () => { loads++; return config; }); }
   finally { if (previous === undefined) delete process.env.PI_HERDR_AGENTS_SESSION; else process.env.PI_HERDR_AGENTS_SESSION = previous; }
-  return {h,commands,ctx,notices,loads:() => loads};
+  return {h,commands,ctx,notices,shutdown:() => shutdown(),loads:() => loads};
 }
 
 test('only /route: an existing session previews class and exact ID, without dispatch or a model switch', async () => {
@@ -44,4 +44,39 @@ test('empty preview explains usage without even loading settings', async () => {
 });
 test('a marked child has no decision command', () => {
   const {commands,loads} = setup(true); assert.equal(commands.size, 0); assert.equal(loads(), 0);
+});
+
+test('preview timeout opens a reasoned dialog; dismissal never applies a target', async () => {
+  const config = structuredClone(policy); config.classifier.timeoutMs = 15;
+  const {commands,ctx,notices,h} = setup(false,config);
+  const dialogs:{title:string;options:string[]}[] = [];
+  ctx.modelRegistry.classify = async () => new Promise(() => {});
+  ctx.ui.select = async (title,options) => {dialogs.push({title,options});return undefined;};
+  await commands.get('route')!.handler('sensitive task',ctx);
+  assert.equal(dialogs.length,1);assert.match(dialogs[0]!.title,/timeout/);assert.deepEqual(dialogs[0]!.options,['Retry','Cancel']);
+  assert.match(notices.join(' '),/blocked.*timeout/i);assert.doesNotMatch(notices.join(' '),/Preview:|sensitive/);assert.deepEqual(h.events,[]);
+});
+test('headless command failure surfaces a Pi command error and never asks', async () => {
+  const {commands,ctx} = setup();let asks=0;
+  ctx.hasUI = false;ctx.modelRegistry.classify = async () => {throw Error('private upstream body');};
+  ctx.ui.select = async () => {asks++;return 'Retry';};
+  await assert.rejects(commands.get('route')!.handler('sensitive task',ctx),/Route blocked: unavailable/);
+  assert.equal(asks,0);
+});
+test('shutdown cancels a preview; late provider response never reaches a replaced UI', {timeout:1000}, async () => {
+  const {commands,ctx,notices,shutdown} = setup();
+  const original = ctx.modelRegistry.classify;
+  let started!:() => void, finish!:() => void;
+  const start = new Promise<void>(r => {started = r;});const hold = new Promise<void>(r => {finish = r;});
+  ctx.modelRegistry.classify = async (...args) => {started();await hold;return original(...args);};
+  const pending = commands.get('route')!.handler('old task',ctx);
+  await start;shutdown();await pending;finish();await new Promise(r => setImmediate(r));
+  assert.deepEqual(notices,[]);assert.deepEqual(ctx.modelRegistry.lookups,[]);
+  await commands.get('route')!.handler('new task',ctx);assert.match(notices.join(' '), /Preview: review/);
+});
+
+test('already-cancelled headless request returns a command error before loading settings', async () => {
+  const {commands,ctx,loads} = setup();
+  await assert.rejects(commands.get('route')!.handler('old task',{...ctx,hasUI:false,signal:AbortSignal.abort()}), /blocked: aborted/);
+  assert.equal(loads(),0);
 });

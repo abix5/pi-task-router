@@ -14,6 +14,20 @@ export class ClassifierFailure extends Error {
   constructor(reason: ClassifierFailure['reason']) { super(reason); this.reason = reason; }
 }
 
+/** Stop waiting even for non-cooperative transports/dialogs. Never act in the late continuation. */
+export async function whileLive<T>(signal: AbortSignal, work: () => Promise<T>, deadline?: number): Promise<T> {
+  signal.throwIfAborted();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let abort!: () => void;
+  const stopped = new Promise<never>((_, reject) => {
+    abort = () => reject(new ClassifierFailure('aborted'));
+    signal.addEventListener('abort', abort, {once:true});
+    if (deadline !== undefined) timer = setTimeout(() => reject(new ClassifierFailure('timeout')), Math.max(0, deadline - Date.now()));
+  });
+  try { return await Promise.race([stopped, new Promise<T>(resolve => resolve(work()))]); }
+  finally { clearTimeout(timer); signal.removeEventListener('abort', abort); }
+}
+
 type Model = { provider: string; id: string; api: string; type?: string };
 // Structural subset of Pi's ModelRegistry; no provider request or key retrieval.
 export interface ChatRegistry<M extends Model = Model> {
@@ -55,12 +69,12 @@ export async function decide<M extends Model>(config: RouterConfig, task: string
   if (signal.aborted) return finish({ok:false, reason:'aborted'});
   const criteria = Object.fromEntries(config.classes.map(c => [c.id, c.description]));
   try {
-    const label = await classify({task:task.slice(0, maxTaskChars), criteria}, signal, deadlineMs);
+    const label = await whileLive(signal, () => classify({task:task.slice(0, maxTaskChars), criteria}, signal, deadlineMs), deadlineMs);
     if (signal.aborted) return finish({ok:false, reason:'aborted'});
     if (Date.now() >= deadlineMs) return finish({ok:false, reason:'timeout'});
     return finish(resolveTarget(config, label, registry));
   } catch (error) {
     const reason = error instanceof ClassifierFailure && adapterReasons.includes(error.reason) ? error.reason : 'unavailable';
-    return finish({ok:false, reason:signal.aborted ? 'aborted' : reason});
+    return finish({ok:false, reason:signal.aborted ? 'aborted' : Date.now() >= deadlineMs ? 'timeout' : reason});
   }
 }

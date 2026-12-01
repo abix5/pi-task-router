@@ -12,6 +12,12 @@ include anything you would not disclose to it. It does **not** send a worker
 prompt, launch a child or change your conversation’s model. `/route` without
 a task prints usage and sends nothing.
 
+If the decision fails, Pi shows the reason. Choose **Retry** to send the same
+assignment again under the same settings, or **Cancel** to leave it unsent.
+Dismissal also cancels. Once the configured retry budget is spent, only
+**Cancel** is offered. Without a dialog-capable UI, failure reports a reason
+without retrying. No path silently picks another worker.
+
 ## Owner configuration
 
 Start with [`examples/task-router.json`](examples/task-router.json). Copy it to
