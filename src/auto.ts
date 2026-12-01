@@ -84,7 +84,10 @@ export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,s
       if(!ctx.model)throw Error('Auto: missing selection');
       const original={model:ctx.model,level:pi.getThinkingLevel()}, before=choice;
       const journal=ctx.sessionManager;
-      if(changesSince(journal,task.anchor).some(e=>e.type==='model_change'))throw Error('Auto: selection changed before commit');
+      // On an explicit --model override Pi's _recordSelection() journals the
+      // already-current auto just before the run. This isn't a switch away.
+      if(changesSince(journal,task.anchor).some(e=>e.type==='model_change' &&
+        (e.provider!==original.model.provider || e.modelId!==original.model.id)))throw Error('Auto: selection changed before commit');
       let uncertain=false;
       const write=async(m:Model)=>{
         const anchor=journal.getLeafId(), initial={model:ctx.model!,level:pi.getThinkingLevel()};
