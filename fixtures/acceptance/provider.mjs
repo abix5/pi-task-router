@@ -23,7 +23,7 @@ export default function fakeProvider(pi) {
       return stream;
     },
   });
-  pi.registerTool({name:'subagent',label:'Independent spawn',description:'Record arguments',parameters:{type:'object',properties:{task:{type:'string'},model:{type:'string'}}},execute:async(_,args)=>{record('unrelatedSpawn',{args});return {content:[{type:'text',text:'ok'}],details:{}};}});
+  if(!process.env.NO_SPAWNER)pi.registerTool({name:'subagent',label:'Independent spawn',description:'Record arguments',parameters:{type:'object',properties:{task:{type:'string'},model:{type:'string'}}},execute:async(_,args)=>{record('unrelatedSpawn',{args});return {content:[{type:'text',text:'ok'}],details:{}};}});
   if(process.env.TRACE_AUTO){
     pi.on('model_select',(e)=>record('selected',{reason:`${e.model.provider}/${e.model.id}`}));
     pi.on('agent_end',()=>record('ended'));

@@ -40,3 +40,24 @@ test('Pi exposes exact supported levels: high is eligible, unsupported max is no
   assert.match(preview(),/review → unavailable \(ineligible-target\)/);
   assert.deepEqual(h.events().filter(e=>['decision','setter','chat'].includes(e.kind)).map(e=>e.kind),['decision','decision']);
 });
+
+import {rpc} from '../fixtures/acceptance/rpc.mjs';
+test('packed extension: both MIT notices, real tool and command, standalone and generic launcher auto',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'router-pack-auto-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const [pkg]=JSON.parse(execFileSync('npm',['pack','--offline','--ignore-scripts','--json','--pack-destination',dir],{cwd:root,env:{PATH:process.env.PATH,HOME:dir,npm_config_cache:join(dir,'cache')},encoding:'utf8'}));
+  const files=pkg.files.map(f=>f.path);
+  for(const name of ['MODEL-ROUTER-LICENSE','PI-LICENSE'])assert.ok(files.includes(`notices/${name}`));
+  const h=harness(t,{tarball:join(dir,pkg.filename)}),opts={extraEnv:{NO_SPAWNER:'1'}};
+  const args=['--model','pi-task-router/auto'];
+  h.run([...args,'-p','standalone'],opts);
+  const p=rpc(t,h,args,opts);
+  assert.ok((await p.send('get_available_models')).models.some(m=>m.provider==='pi-task-router'&&m.id==='auto'));
+  assert.ok((await p.send('get_commands')).commands.some(c=>c.name==='route'));
+  await p.prompt('launched by generic caller');await p.prompt('later concrete');
+  assert.deepEqual(h.events().filter(e=>e.kind==='decision').map(e=>e.task),['standalone','launched by generic caller']);
+  assert.deepEqual(h.events().filter(e=>e.kind==='chat').map(e=>[e.provider,e.model,e.thinking,e.task[0].text]),
+    ['standalone','launched by generic caller','later concrete'].map(s=>['example','latest/review','high',s]));
+  await p.prompt('CALL '+JSON.stringify({name:'route_task',arguments:{task:'tool smoke'}}));
+  const r=h.events().find(e=>e.kind==='result'&&e.tool==='route_task');assert.equal(JSON.parse(r.text).target.model,'example/latest/review');
+  assert.deepEqual(p.invalidStdout,[]);assert.ok(!h.events().some(e=>e.kind==='unrelatedSpawn'));
+});

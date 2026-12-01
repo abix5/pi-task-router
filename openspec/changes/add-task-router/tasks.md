@@ -27,4 +27,4 @@
 
 ## 5. Package-level acceptance
 
-- [ ] 5.1 Run typecheck, complete offline suite and isolated packed-extension smoke test. Verify: public package exposes the tool, command and qualified model without a Herdr install, standalone CLI and generic launcher exercise the same auto path, mid-session reselection, actual request order, level, report placement and unattended channels are captured, both notices ship, and docs/examples contain no stale host pin guarantee. Record results for independent review before archive.
+- [x] 5.1 Run typecheck, complete offline suite and isolated packed-extension smoke test. Verify: public package exposes the tool, command and qualified model without a Herdr install, standalone CLI and generic launcher exercise the same auto path, mid-session reselection, actual request order, level, report placement and unattended channels are captured, both notices ship, and docs/examples contain no stale host pin guarantee. Record results for independent review before archive.
