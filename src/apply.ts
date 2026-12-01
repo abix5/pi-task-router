@@ -47,7 +47,10 @@ export function autoResolver(pi:Setters,readPolicy:()=>Promise<RouterConfig>,lev
     } catch (e) {
       const message=e instanceof RouteFailure ? e.message : e instanceof Error && e.message==='selection changed during routing; your choice kept' ? e.message : 'routing cancelled or could not complete';
       if(sameSession())present(ctx,{...result,mode:'auto',status:'failed',failure:message,choices});
-      throw Error(`Route blocked: ${message}`);
+      // Pi 1.7.0 classifies assistant errors by text (pi-ai/utils/retry.js).
+      // A router refusal is terminal, not a transient physical-provider failure.
+      // Preserve precise evidence in the report, never pass raw adapter errors.
+      throw Error(`Route blocked: ${message.replace('classification failed: timeout','classifier deadline expired')}`);
     }
   };
 }

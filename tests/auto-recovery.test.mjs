@@ -14,12 +14,12 @@ for(const mode of ['text','json','rpc'])test(`${mode}: timeout yields one stderr
   policy(h,c=>{c.classifier.timeoutMs=75;});let stderr;
   if(mode==='rpc'){
     const p=rpc(t,h,args,opts);const end=await p.prompt('timeout');stderr=p.stderr();
-    assert.match(end.messages.at(-1).errorMessage,/timeout/);assert.deepEqual(p.invalidStdout,[]);
+    assert.match(end.messages.at(-1).errorMessage,/classifier deadline expired/);assert.deepEqual(p.invalidStdout,[]);
     assert.ok(!p.events.some(e=>e.type==='extension_ui_request'));
   }else{
     const cli=h.cliArgs([...args,'-p','--mode',mode,'timeout'],opts),r=spawnSync(process.execPath,cli.args,{...cli.options,timeout:10000});stderr=r.stderr;
     if(mode==='text'){assert.equal(r.status,1);assert.equal(r.stdout,'');}
-    else{const events=r.stdout.trim().split('\n').map(l=>JSON.parse(l));assert.match(events.find(e=>e.type==='agent_end').messages.at(-1).errorMessage,/timeout/);}
+    else{const events=r.stdout.trim().split('\n').map(l=>JSON.parse(l));assert.match(events.find(e=>e.type==='agent_end').messages.at(-1).errorMessage,/classifier deadline expired/);}
   }
   assert.equal(lines(stderr).length,1);assert.match(lines(stderr)[0],/timeout/);
   assert.deepEqual(h.events().filter(e=>['decision','setter','chat'].includes(e.kind)).map(e=>e.kind),['decision']);
@@ -55,4 +55,17 @@ for(const expired of [true,false])test(`an ${expired?'expired':'invalidated'} op
   await p.send('prompt',{message:'/fixture-old-answer'});
   if(expired){const end=p.events.find(e=>e.type==='agent_end');assert.equal(end.messages.at(-1).stopReason,'error');}
   assert.deepEqual(h.events().filter(e=>e.kind==='chat'),[]);
+});
+
+test('stock Pi cannot retry a failed auto prompt on a newly selected worker',async t=>{
+  const h=harness(t);policy(h,c=>{c.classifier.timeoutMs=75;});
+  const p=rpc(t,h,args,{extraEnv:{CLASSIFIER_STALL:'1'}});
+  await p.send('prompt',{message:'must not replay'});
+  await until(()=>p.events.some(e=>['auto_retry_start','agent_end'].includes(e.type)),'retry or terminal event');
+  await p.send('set_model',{provider:'example',modelId:'build'});
+  if(p.events.some(e=>e.type==='auto_retry_start'))await until(()=>p.events.some(e=>e.type==='auto_retry_end'),'retry finished');
+  assert.deepEqual(h.events().filter(e=>e.kind==='chat'),[]);
+  assert.ok(!p.events.some(e=>e.type==='auto_retry_start'));
+  assert.match(p.events.findLast(e=>e.type==='agent_end').messages.at(-1).errorMessage,/classifier deadline expired/);
+  assert.match(p.stderr(),/timeout/);
 });

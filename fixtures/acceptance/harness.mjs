@@ -19,7 +19,7 @@ export function harness(t, {tarball}={}) {
   const routerRoot=tarball?join(agent,'package'):root;
   if(tarball) execFileSync('tar',['-xzf',tarball,'-C',agent]);
   copyFileSync(join(routerRoot,'examples/task-router.json'),join(agent,'task-router.json'));
-  writeFileSync(join(agent,'settings.json'),JSON.stringify({retry:{enabled:false},defaultProvider:'example',defaultModel:'parent'}));
+  writeFileSync(join(agent,'settings.json'),JSON.stringify({defaultProvider:'example',defaultModel:'parent'}));
   const trace=join(home,'trace'); writeFileSync(trace,'');
   const env={HOME:home,PATH:dirname(process.execPath),LANG:'en_US.UTF-8',PI_CODING_AGENT_DIR:agent,PI_OFFLINE:'1',TASK_ROUTER_KEY:'fake',TRACE:trace};
   const provider=join(here,'provider.mjs');
