@@ -58,3 +58,17 @@ To use a classifier registered in Pi, replace the example's `classifier` with:
 
 This selects a **classifier**, not a chat model. Pi resolves its credentials;
 only a completed choice matching a configured class is accepted.
+
+### System One endpoint
+
+The sample posts `{model, state: {task}, questions: {class: …}}` once to the
+**full** `endpoint` (for example `https://classifier.example/v1/systemone`).
+By contrast, Pi's native `typesafe-system-one` provider appends `systemone`:
+configure its **base URL** as `https://classifier.example/v1`, not `…/v1/systemone`.
+
+`strict-pi` checks the choice, numeric probability map and numeric confidence
+expected by Pi 1.7. `choice-only` accepts `{"answers":{"class":{"type":"choice","choice":"build"}}}`
+without scores. Neither mode estimates confidence or uses a score to pick a worker.
+A CLIProxyAPI deployment with a System One plugin and path rewrite is one
+possible endpoint. The adapter sends System One data, not Chat Completions data,
+regardless of the proxy's internal path. No proxy is required or preconfigured.
