@@ -59,11 +59,11 @@ test('caller cancellation while dialog is pending closes the request even if a l
   assert.ok(!r.ok); assert.equal(r.reason,'aborted'); await new Promise(resolve => setImmediate(resolve)); assert.equal(calls,1);
 });
 for (const reason of ['timeout','aborted'] as const) test(`an adapter ignoring ${reason} cannot delay or authorize the result`, {timeout:1000}, async () => {
-  const controller = new AbortController(), late = deferred<string>(); const targets = registry(async () => answer);
+  const controller = new AbortController(), late = deferred<{classId:string;evidence:{kind:'choice-only'}}>(); const targets = registry(async () => answer);
   const pending = decide(policy(reason === 'timeout' ? 15 : 5000),'task',async () => late.promise,targets,controller.signal);
   if (reason === 'aborted') controller.abort();
   const r = await pending; assert.ok(!r.ok); assert.equal(r.reason,reason);
-  late.resolve('review'); await new Promise(resolve => setImmediate(resolve)); assert.deepEqual(targets.lookups,[]);
+  late.resolve({classId:'review',evidence:{kind:'choice-only'}}); await new Promise(resolve => setImmediate(resolve)); assert.deepEqual(targets.lookups,[]);
 });
 test('a silent dialog with explicit deadline returns the original failure',async t=>{
   t.mock.timers.enable({apis:['setTimeout','Date']});

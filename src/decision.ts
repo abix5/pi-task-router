@@ -2,9 +2,11 @@ import type { ClassifierConfig, RouterConfig } from './config.ts';
 
 // Only this projection crosses the classifier boundary. The adapter holds its
 // own transport config; neither the registry nor worker targets go on the wire.
+export type Evidence = {kind:'choice-only'} | {kind:'probabilities'; byClass:Record<string,number>};
+export type Classification = {classId:string; evidence:Evidence};
 export type Classify = (
   input: { task: string; criteria: Record<string, string> }, signal: AbortSignal, deadlineMs: number,
-) => Promise<unknown>;
+) => Promise<Classification>;
 
 const adapterReasons = ['auth', 'timeout', 'aborted', 'unavailable', 'invalid-result'] as const;
 type AdapterReason = typeof adapterReasons[number];
@@ -37,7 +39,7 @@ export interface ChatRegistry<M extends Model = Model> {
 }
 type Selection = {ok: true; classId: string; target: string}
   | {ok: false; reason: Reason; classId?: string; target?: string};
-export type Decision = Selection & {adapter: ClassifierConfig['protocol']; elapsedMs: number};
+export type Decision = Selection & {evidence?:Evidence; adapter: ClassifierConfig['protocol']; elapsedMs: number};
 
 /** Reusable eligibility check on the same invocation's local policy snapshot. */
 export function resolveTarget<M extends Model>(config: RouterConfig, label: unknown, registry: ChatRegistry<M>): Selection {
@@ -69,10 +71,11 @@ export async function decide<M extends Model>(config: RouterConfig, task: string
   if (signal.aborted) return finish({ok:false, reason:'aborted'});
   const criteria = Object.fromEntries(config.classes.map(c => [c.id, c.description]));
   try {
-    const label = await whileLive(signal, () => classify({task:task.slice(0, maxTaskChars), criteria}, signal, deadlineMs), deadlineMs);
+    const answer = await whileLive(signal, () => classify({task:task.slice(0, maxTaskChars), criteria}, signal, deadlineMs), deadlineMs);
     if (signal.aborted) return finish({ok:false, reason:'aborted'});
     if (Date.now() >= deadlineMs) return finish({ok:false, reason:'timeout'});
-    return finish(resolveTarget(config, label, registry));
+    const selected = resolveTarget(config, answer.classId, registry);
+    return {...finish(selected), ...(selected.classId && {evidence:answer.evidence})};
   } catch (error) {
     const reason = error instanceof ClassifierFailure && adapterReasons.includes(error.reason) ? error.reason : 'unavailable';
     return finish({ok:false, reason:signal.aborted ? 'aborted' : Date.now() >= deadlineMs ? 'timeout' : reason});

@@ -61,7 +61,7 @@ ordinary Pi startup does not need a config.
   queries and fragments are not accepted. `apiKeyEnv` refers to an environment
   variable by name; never put key material in the file. Only configure a
   classifier you trust: the task text itself may contain sensitive information,
-  even for a preview. References like `@file` remain text, not file contents.
+  even for a preview. The router only sends bounded input text and class criteria, never images, history or target mappings. It does not open paths or expand templates. Pi may already have folded CLI file arguments or stdin into the text **before** the router sees it; that text is not redacted.
 - `onFailure`: `interactive: "ask"`, `unattended: "block"`, integer
   `maxUserRetries` (0–3). No automatic retry or fallback model.
 - `quota`: omit or set `{"enabled": false}`. No quota service is consulted.
@@ -98,7 +98,12 @@ configure its **base URL** as `https://classifier.example/v1`, not `…/v1/syste
 
 `strict-pi` checks the choice, numeric probability map and numeric confidence
 expected by Pi 1.7. `choice-only` accepts `{"answers":{"class":{"type":"choice","choice":"build"}}}`
-without scores. Neither mode estimates confidence or uses a score to pick a worker.
+without scores. Native registry and either System One mode preserve a supplied
+map unchanged: exactly one finite number from 0 to 1 per configured class, no
+extra entries. A malformed map fails; scores are not normalized. Without a map,
+permissive protocols report **choice only, no probabilities**. A scalar confidence
+is never converted to scores. Chat JSON returns only a class ID. The winning
+label is not recomputed from scores.
 A CLIProxyAPI deployment with a System One plugin and path rewrite is one
 possible endpoint. The adapter sends System One data, not Chat Completions data,
 regardless of the proxy's internal path. No proxy is required or preconfigured.

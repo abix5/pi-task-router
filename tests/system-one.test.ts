@@ -14,15 +14,15 @@ function fixture(value: unknown, mode: 'strict-pi'|'choice-only', status=200) {
   }});
   return {call:()=>run(input,new AbortController().signal,Date.now()+1000), calls};
 }
-for (const [mode,body] of [['strict-pi',strict],['choice-only',bare]] as const) test(`System One ${mode}: one POST to full URL, returns only label`,async () => {
-  const f = fixture(body,mode); assert.equal(await f.call(),'a'); assert.equal(f.calls.length,1);
+for (const [mode,body] of [['strict-pi',strict],['choice-only',bare],['choice-only',strict]] as const) test(`System One ${mode}: one POST to full URL, preserves supplied evidence`,async () => {
+  const f = fixture(body,mode); assert.deepEqual(await f.call(),{classId:'a',evidence:body===strict?{kind:'probabilities',byClass:{a:0.9,b:0.1}}:{kind:'choice-only'}}); assert.equal(f.calls.length,1);
   const [url,opts] = f.calls[0]!; assert.equal(url,cfg.endpoint); assert.equal(opts?.method,'POST'); assert.equal(opts?.redirect,'error');
   const headers = new Headers(opts.headers); assert.equal(headers.get('Authorization'),'Bearer fixture'); assert.equal(headers.get('Content-Type'),'application/json');
   const req = JSON.parse(String(opts.body)); assert.equal(typeof req.questions.class.instructions,'string'); assert.ok(req.questions.class.instructions.length);
   assert.deepEqual(req,{model:'decider',state:{task:input.task},questions:{class:{criteria:input.criteria,type:'choice',instructions:req.questions.class.instructions}}});
 });
 for (const [name,value] of [
-  ['missing probabilities',{...bare.answers.class,confidence:1}], ['missing confidence',{...bare.answers.class,probabilities:{a:1}}],
+  ['missing probabilities',{...bare.answers.class,confidence:1}], ['missing confidence',{...bare.answers.class,probabilities:{a:1,b:0}}],
   ['nonnumeric probability',{...strict.answers.class,probabilities:{a:'1'}}], ['array probabilities',{...strict.answers.class,probabilities:[]}],
 ] as const) test(`strict-pi rejects ${name}`,async () => {
   const f = fixture({answers:{class:value}},'strict-pi'); await assert.rejects(f.call(),{reason:'invalid-result'}); assert.equal(f.calls.length,1);
@@ -44,4 +44,11 @@ test('System One timeout aborts one pending POST',async () => {
   }});
   await assert.rejects(run(input,new AbortController().signal,Date.now()+30),{reason:'timeout'});
   assert.equal(signals.length,1); assert.equal(signals[0]?.aborted,true);
+});
+
+for(const mode of ['choice-only','strict-pi'] as const) test(`${mode} rejects a present but invalid score map`,async()=>{
+  for(const probabilities of [{a:1},{a:1,b:0,c:0},{a:-0.1,b:1},{a:1.1,b:0},{a:'1',b:0},null]) {
+    const f=fixture({answers:{class:{...strict.answers.class,probabilities}}},mode);
+    await assert.rejects(f.call(),{reason:'invalid-result'});assert.equal(f.calls.length,1);
+  }
 });

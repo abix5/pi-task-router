@@ -26,7 +26,7 @@ export function fakeRegistry(models: FakeModel[]) {
   };
 }
 
-export function offlineHarness(answer: unknown = 'build') {
+export function offlineHarness(answer: string = 'build') {
   const events: Event[] = [];
   let current = 'example/parent';
   return {
@@ -46,7 +46,7 @@ export function offlineHarness(answer: unknown = 'build') {
         quota: () => record('quota'),
         classifier: async (input: { task: string; criteria: Record<string, string> }, _signal: AbortSignal) => {
           record('decision', structuredClone(input));
-          return answer;
+          return {classId:answer,evidence:{kind:'choice-only'} as const};
         },
       };
     },

@@ -20,6 +20,7 @@ export function chatJson(config: Extract<ClassifierConfig,{protocol:'openai-chat
       first.message.refusal != null || typeof first.message.content !== 'string') throw new ClassifierFailure('invalid-result');
     let content: unknown;
     try { content = JSON.parse(first.message.content); } catch { throw new ClassifierFailure('invalid-result'); }
-    return label(record(content) && content.classId, input.criteria);
+    if (!record(content) || Object.keys(content).length!==1) throw new ClassifierFailure('invalid-result');
+    return {classId:label(content.classId, input.criteria), evidence:{kind:'choice-only'}};
   });
 }

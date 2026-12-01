@@ -16,7 +16,7 @@ function fixture(result: unknown = choice('review'), missing = false) {
 }
 const live = () => new AbortController().signal;
 test('Pi uses exact typed lookup and one task-only choice question',async () => {
-  const f = fixture(); assert.equal(await f.run(input,live(),Date.now()+1000),'review');
+  const f = fixture(); assert.deepEqual(await f.run(input,live(),Date.now()+1000),{classId:'review',evidence:{kind:'choice-only'}});
   assert.deepEqual(f.lookups,[['classifier','service','nested/id']]);
   assert.deepEqual(f.requests,[{state:{task:input.task},questions:{class:{type:'choice',instructions:assertInstructions(f.requests[0]),criteria:input.criteria}}}]);
   assert.equal(f.signals[0]?.aborted,false);
@@ -41,4 +41,13 @@ for (const reason of ['timeout','aborted'] as const) test(`Pi ${reason} bounds a
   const pending = f.run(input,c.signal,Date.now()+(reason==='timeout'?25:2000));
   if (reason==='aborted') setImmediate(()=>c.abort());
   await assert.rejects(pending,{reason}); assert.equal(f.signals.length,1); assert.equal(f.signals[0]?.aborted,true);
+});
+
+test('native evidence preserves every configured score, without normalization',async()=>{
+  const probabilities={review:0.61,build:0.2};
+  const result={stopReason:'stop',answers:{class:{type:'choice',choice:'build',probabilities}}};
+  assert.deepEqual(await fixture(result).run(input,live(),Date.now()+1000),{classId:'build',evidence:{kind:'probabilities',byClass:probabilities}});
+  for(const invalid of [{build:1},{...probabilities,unknown:0},{...probabilities,build:NaN},{...probabilities,review:Infinity},null,undefined]) {
+    await assert.rejects(fixture({...result,answers:{class:{...result.answers.class,probabilities:invalid}}}).run(input,live(),Date.now()+1000),{reason:'invalid-result'});
+  }
 });

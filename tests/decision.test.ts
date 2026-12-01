@@ -42,6 +42,7 @@ test('decision sends only capped literal task and choices, never dereferences @f
   assert.equal(result.classId, 'review');
   assert.equal(result.target, 'example/latest/review');
   assert.equal(result.adapter, 'system-one');
+  assert.deepEqual(result.evidence,{kind:'choice-only'});
   assert.ok(result.elapsedMs >= 0);
   assert.doesNotMatch(JSON.stringify(result), /secret|assignment\.txt|outsider/);
   assert.ok(reads.every(spy => spy.mock.calls.every(c => String(c.arguments[0]) !== file)));
@@ -73,7 +74,7 @@ for (const [name, candidate, reason] of [
 
 for (const response of ['outsider/model', 'constructor', {classId:'build', target:'outsider/model'}]) {
   test(`rejects a nonmember or non-label response (${typeof response})`, async () => {
-    const h = offlineHarness(response);
+    const h = offlineHarness(response as string) // non-string models a malformed adapter;
     const registry = fakeRegistry([model('build')]);
     const r = await decide(policy(),'sensitive prompt',h.at('p','c').classifier,registry,new AbortController().signal);
     assert.ok(!r.ok); assert.equal(r.reason,'invalid-result');
