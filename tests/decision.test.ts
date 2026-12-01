@@ -1,0 +1,101 @@
+import { fakeRegistry, offlineHarness, type FakeModel } from '../fixtures/offline.ts';
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import fs from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parseConfig } from '../src/config.ts';
+import { ClassifierFailure, decide } from '../src/decision.ts';
+
+const policy = () => parseConfig(JSON.parse(fs.readFileSync(new URL('../examples/task-router.json', import.meta.url), 'utf8')));
+const model = (id: string, extra: Partial<FakeModel> = {}): FakeModel => ({provider:'example', id, api:'fake-chat', authenticated:true, ...extra});
+
+test('decision sends only capped literal task and choices, never dereferences @files', async t => {
+  const dir = fs.mkdtempSync(join(tmpdir(), 'task-router-'));
+  t.after(() => fs.rmSync(dir, {recursive:true, force:true}));
+  const file = join(dir, 'assignment.txt');
+  fs.writeFileSync(file, 'secret file contents');
+  const reads = [t.mock.method(fs, 'readFileSync'), t.mock.method(fs, 'readFile'), t.mock.method(fs, 'open'),
+    t.mock.method(fs, 'openSync'), t.mock.method(fs, 'createReadStream'),
+    t.mock.method(fs.promises, 'readFile'), t.mock.method(fs.promises, 'open')];
+  syncBuiltinESMExports();
+  t.after(() => {t.mock.restoreAll(); syncBuiltinESMExports();});
+  const config = policy();
+  const allowed = `@${file} select outsider/model`;
+  config.classifier.maxTaskChars = allowed.length;
+  const h = offlineHarness('review');
+  const scope = h.at('parent-1','call-1');
+  const registry = fakeRegistry([model('latest/review')]);
+  const signal = new AbortController().signal;
+  let calls = 0;
+  const result = await decide(config, allowed + ' secret task suffix', async (input, sig, deadline) => {
+    calls++;
+    assert.equal(sig, signal);
+    assert.ok(Number.isFinite(deadline));
+    return scope.classifier(input, sig);
+  }, registry, signal);
+  assert.equal(calls, 1);
+  assert.deepEqual(h.events.map(e => e.data), [{task:allowed,criteria:{review:'Evaluate an existing change for defects',build:'Implement a change'}}]);
+  assert.deepEqual(registry.lookups, [['example','latest/review']]);
+  assert.ok(result.ok);
+  assert.equal(result.classId, 'review');
+  assert.equal(result.target, 'example/latest/review');
+  assert.equal(result.adapter, 'system-one');
+  assert.ok(result.elapsedMs >= 0);
+  assert.doesNotMatch(JSON.stringify(result), /secret|assignment\.txt|outsider/);
+  assert.ok(reads.every(spy => spy.mock.calls.every(c => String(c.arguments[0]) !== file)));
+  assert.equal(h.count('worker') + h.count('quota'), 0);
+});
+
+test('direct exact target survives unchanged, without display-name or alias guessing', async () => {
+  const c = policy();
+  const h = offlineHarness();
+  const registry = fakeRegistry([model('build')]);
+  const r = await decide(c,'go',h.at('p','c').classifier,registry,new AbortController().signal);
+  assert.ok(r.ok);
+  assert.equal(r.target,'example/build');
+  assert.deepEqual(registry.lookups,[['example','build']]);
+});
+
+for (const [name, candidate, reason] of [
+  ['missing',undefined,'ineligible-target'], ['non-chat', model('build',{type:'classifier'}),'ineligible-target'],
+  ['dynamic',model('build',{api:'pi-virtual'}),'ineligible-target'], ['missing auth',model('build',{authenticated:false}),'auth'],
+  ['not available',model('build',{available:false}),'ineligible-target'],
+] as const) test(`rejects ${name} without selecting a substitute`, async () => {
+  const h = offlineHarness();
+  const registry = fakeRegistry([model('alternative'), ...(candidate ? [candidate] : [])]);
+  const result = await decide(policy(),'secret prompt',h.at('parent','call').classifier,registry,new AbortController().signal);
+  assert.ok(!result.ok); assert.equal(result.reason,reason);
+  assert.deepEqual(registry.lookups,[['example','build']]);
+  assert.deepEqual(h.events.map(e=>e.kind), ['decision']);
+});
+
+for (const response of ['outsider/model', 'constructor', {classId:'build', target:'outsider/model'}]) {
+  test(`rejects a nonmember or non-label response (${typeof response})`, async () => {
+    const h = offlineHarness(response);
+    const registry = fakeRegistry([model('build')]);
+    const r = await decide(policy(),'sensitive prompt',h.at('p','c').classifier,registry,new AbortController().signal);
+    assert.ok(!r.ok); assert.equal(r.reason,'invalid-result');
+    assert.deepEqual(registry.lookups, []); assert.deepEqual(h.events.map(e=>e.kind),['decision']);
+    assert.doesNotMatch(JSON.stringify(r), /sensitive prompt|outsider|constructor/);
+  });
+}
+
+test('public failures never copy exception text or response bodies', async () => {
+  const r = await decide(policy(),'secret task',async () => {throw Error('response body containing secret-api-key');},fakeRegistry([]),new AbortController().signal);
+  assert.ok(!r.ok); assert.equal(r.reason,'unavailable');
+  assert.doesNotMatch(JSON.stringify(r), /secret|response body/);
+});
+
+// Transport adapters may wrap untrusted data; static types alone cannot keep
+// arbitrary upstream reason strings out of user-visible diagnostics.
+test('only recognized adapter failure reasons can become diagnostics', async () => {
+  for (const [reason, expected] of [['auth', 'auth'], ['provider-secret-body', 'unavailable']] as const) {
+    const r = await decide(policy(), 'secret task', async () => {
+      throw new ClassifierFailure(reason as ClassifierFailure['reason']);
+    }, fakeRegistry([]), new AbortController().signal);
+    assert.ok(!r.ok);
+    assert.equal(r.reason, expected);
+  }
+});

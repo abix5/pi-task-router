@@ -4,7 +4,7 @@
 
 - [x] 1.1 Scaffold a public MIT TypeScript Pi extension with an offline Node test runner, fake classifier, fake registry and counted fake chat worker. Record ordered events by call/session ID, distinguish parent, decision and worker requests, and prohibit external network access. Verify: `node --experimental-strip-types --test` discovers the tests; loading the extension with no config or Herdr produces zero requests and does not change the current model.
 - [x] 1.2 Implement and document the versioned user config in the Pi agent directory. Verify: the documented example loads; duplicate IDs, blank descriptions, missing targets, alias cycles, plaintext keys, incompatible adapter fields, unsafe endpoints, invalid bounds, enabled quota and silent-fallback policies fail before transport. A project-local shadow file cannot change the endpoint.
-- [ ] 1.3 Build the shared class-only decision and exact target resolver. Verify: capture bounded input containing only task text and class criteria; a referenced file is never opened. Test one-hop alias resolution including a namespaced `latest/*` ID, unchanged exact IDs, unknown labels, missing auth, non-chat and dynamic targets; assert zero worker and quota calls and no task, response body or secret in diagnostics.
+- [x] 1.3 Build the shared class-only decision and exact target resolver. Verify: capture bounded input containing only task text and class criteria; a referenced file is never opened. Test one-hop alias resolution including a namespaced `latest/*` ID, unchanged exact IDs, unknown labels, missing auth, non-chat and dynamic targets; assert zero worker and quota calls and no task, response body or secret in diagnostics.
 
 ## 2. Decision adapters
 

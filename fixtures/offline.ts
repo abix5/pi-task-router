@@ -9,7 +9,7 @@ Socket.prototype.connect = denyNetwork;
 interface Scope { sessionId: string; callId: string }
 type Kind = 'parent' | 'worker' | 'decision' | 'model-change' | 'quota';
 type Event = Scope & { kind: Kind; data?: unknown };
-export interface FakeModel { provider: string; id: string; api: string; authenticated: boolean }
+export interface FakeModel { provider: string; id: string; api: string; authenticated: boolean; type?: 'chat' | 'classifier'; available?: boolean }
 
 export function fakeRegistry(models: FakeModel[]) {
   const lookups: [string, string][] = [];
@@ -18,8 +18,9 @@ export function fakeRegistry(models: FakeModel[]) {
     // Like ModelRegistry.find, only the chat catalog is visible here.
     find(provider: string, id: string) {
       lookups.push([provider, id]);
-      return models.find(m => m.provider === provider && m.id === id && m.api !== 'typesafe-system-one');
+      return models.find(m => m.provider === provider && m.id === id && m.type !== 'classifier');
     },
+    getAvailable() { return models.filter(m => m.type !== 'classifier' && m.available !== false && m.authenticated); },
     hasConfiguredAuth(model: FakeModel) { return model.authenticated; },
   };
 }
