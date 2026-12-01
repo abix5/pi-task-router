@@ -80,3 +80,27 @@ test('abort during auth restores the saved auto pair and a fresh task routes nor
   await p.prompt('fresh after abort');assert.deepEqual(h.events().filter(e=>e.kind==='decision').map(e=>e.task),['abort while checking auth','fresh after abort']);
   assert.deepEqual(h.events().filter(e=>e.kind==='chat').map(e=>[e.task[0].text,e.thinking]),[['fresh after abort','high']]);
 });
+
+test('a newer live pair wins even while an earlier model_select observer delays notification',async t=>{
+  const h=harness(t),file=join(h.agent,'task-router.json'),c=JSON.parse(readFileSync(file));Object.assign(c.classes[0],{target:'example/build',thinking:'off'});writeFileSync(file,JSON.stringify(c));
+  const p=rpc(t,h,['-e',`${root}/fixtures/acceptance/delayed-auth.mjs`,'--model',auto],{extraEnv:{HOLD_SELECTION:'latest/review'}});
+  await p.send('prompt',{message:'/fixture-arm-auth'});const run=p.prompt('do not send stale task');
+  await until(()=>h.events().some(e=>e.kind==='auth-wait'),'router awaiting credentials');
+  const selection=p.send('set_model',{provider:'example',modelId:'latest/review'});
+  await until(()=>h.events().some(e=>e.kind==='select-wait'),'live model, observer delayed');
+  assert.equal((await p.send('get_state')).model.id,'latest/review');await p.send('set_thinking_level',{level:'low'});
+  await p.send('prompt',{message:'/fixture-release-auth'});const ended=await run;
+  await p.send('prompt',{message:'/fixture-release-selection'});await selection;
+  assert.equal(ended.messages.at(-1).stopReason,'error');assert.deepEqual(h.events().filter(e=>e.kind==='chat'),[]);
+  const state=await p.send('get_state');assert.deepEqual([state.model.id,state.thinkingLevel],['latest/review','low']);
+});
+
+test('concurrent writes to the identical ID without provable provenance fail closed',async t=>{
+  const h=harness(t),p=rpc(t,h,['-e',`${root}/fixtures/acceptance/delayed-auth.mjs`,'--model',auto]);
+  await p.send('prompt',{message:'/fixture-arm-auth'});const run=p.prompt('ambiguous commit');
+  await until(()=>h.events().some(e=>e.kind==='auth-wait'),'auth held');
+  await p.send('set_model',{provider:'example',modelId:'latest/review'});
+  await p.send('prompt',{message:'/fixture-release-auth'});const ended=await run;
+  assert.match(ended.messages.at(-1).errorMessage,/check your model and thinking level/);
+  assert.deepEqual(h.events().filter(e=>e.kind==='chat'),[]);assert.doesNotMatch(p.stderr(),/your choice kept/);
+});

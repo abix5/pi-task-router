@@ -1,6 +1,14 @@
 import {createAssistantMessageEventStream} from '@earendil-works/pi-ai';
 
 export default function fakeProvider(pi) {
+  if(process.env.HOLD_SELECTION){
+    let release, first=true;
+    pi.on('model_select',async e=>{
+      if(!first || e.model.id!==process.env.HOLD_SELECTION)return;
+      first=false;await new Promise(r=>{release=r;record('select-wait');});
+    });
+    pi.registerCommand('fixture-release-selection',{handler:()=>release?.()});
+  }
   let releaseStream;
   pi.registerCommand('fixture-release-stream',{handler:()=>releaseStream?.()});
   globalThis.fetch = globalThis.fixtureFetch;

@@ -68,6 +68,10 @@ On auto decision failure, including a missing winning target, the router SHALL e
 - **WHEN** a user selects another model and level while Pi is checking the router target's credentials
 - **THEN** the router restores the newer selection if Pi overwrote it, reports that the choice was kept, and sends no worker request; the next message uses the user's selection.
 
+#### Scenario: Pi cannot attribute concurrent identical model writes
+- **WHEN** the selection journal contains competing writes to the same target ID and cannot establish the newer user pair unambiguously
+- **THEN** the router SHALL decline the physical request, direct the user to verify their model and thinking level, and MUST NOT claim to have restored an unverified pair.
+
 #### Scenario: User resolves a classification failure
 - **WHEN** the classifier fails but there are eligible choices in interactive mode
 - **THEN** only an affirmative model/level pick revalidated against live state can start the worker; dismissal, expiry, no eligible choices or session replacement sends no worker request.

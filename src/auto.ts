@@ -4,8 +4,8 @@ import type {Setters} from './apply.ts';
 import type {RouterContext} from './context.ts';
 import type {Model} from './decision.ts';
 
-type SavedPair={model:Model;level:ThinkingLevel};
-export type LiveContext=RouterContext & {model?:Model;sessionManager:{getSessionId():string}};
+import {changesSince,concurrentSelection,type Journal,type Selected} from './selection.ts';
+export type LiveContext=RouterContext & {model?:Model;sessionManager:Journal & {getSessionId():string}};
 type Request={reason:string;signal?:AbortSignal};
 export type Pair={model:Model;thinkingLevel:string};
 type Input={text:string;source:string;images?:unknown[];streamingBehavior?:'steer'|'followUp'};
@@ -21,11 +21,11 @@ const isAuto=(ctx:LiveContext)=>ctx.model?.provider==='pi-task-router' && ctx.mo
 export type Commit=(target:Model,verify:()=>void)=>Promise<void>;
 export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,signal:AbortSignal,commit:Commit,sameSession:()=>boolean)=>Promise<Pair>) {
   let generation=new AbortController();
-  let pending:{session:string;text:string;envelope:unknown[];started:boolean}|undefined;
+  let pending:{session:string;anchor:string|null;text:string;envelope:unknown[];started:boolean}|undefined;
   // Attribute model_select to the setter that caused it, not to whichever
   // model ID happened to be expected when asynchronous auth finished.
   const writing=new AsyncLocalStorage<Model>();
-  let choice:SavedPair|undefined;
+  let choice:Selected|undefined;
   let lifetime={};
   function invalidate(){generation.abort();generation=new AbortController();pending=undefined;}
   pi.on('model_select',(e)=>{
@@ -53,7 +53,7 @@ export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,s
     // before_agent_start. Give each submission its own identity without adding a
     // marker to the prompt, altering attachments, or reading attachment data.
     const envelope=e.images?.slice() ?? [];
-    pending={text:e.text,session:ctx.sessionManager.getSessionId(),envelope,started:false};
+    pending={text:e.text,anchor:ctx.sessionManager.getLeafId(),session:ctx.sessionManager.getSessionId(),envelope,started:false};
     return {action:'transform',text:e.text,images:envelope};
   });
   pi.on('before_agent_start',(e,ctx)=>{
@@ -72,14 +72,26 @@ export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,s
       signal.throwIfAborted();
       if(!ctx.model)throw Error('Auto: missing selection');
       const original={model:ctx.model,level:pi.getThinkingLevel()}, before=choice;
-      const write=(m:Model)=>writing.run(m,()=>pi.setModel(m));
+      const journal=ctx.sessionManager;
+      if(changesSince(journal,task.anchor).some(e=>e.type==='model_change'))throw Error('Auto: selection changed before commit');
+      let uncertain=false;
+      const write=async(m:Model)=>{
+        const anchor=journal.getLeafId(), initial={model:ctx.model!,level:pi.getThinkingLevel()};
+        if(!await writing.run(m,()=>pi.setModel(m)))return false;
+        if(!sameSession())throw Error('Auto: session changed');
+        try {
+          const other=concurrentSelection(changesSince(journal,anchor),initial,m,(p,id)=>ctx.modelRegistry.find(p,id));
+          if(other){choice=other;invalidate();}
+        }catch(e){uncertain=true;throw e;}
+        return true;
+      };
       const selected=(m:Model)=>ctx.model?.provider===m.provider && ctx.model?.id===m.id;
       try {
         if(!await write(target))throw Error('Auto: model switch rejected');
         signal.throwIfAborted();
         writing.run(target,verify); // includes level setter and the effective-pair check
       } catch(error) {
-        if(!sameSession())throw error;
+        if(!sameSession() || uncertain)throw error;
         // A non-cancellable host setter can leave a partial model/level change.
         // Repair the whole pair before surfacing failure; a later selection wins.
         let observed:typeof choice;

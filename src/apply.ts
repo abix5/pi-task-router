@@ -4,6 +4,7 @@ import {scopedRegistry,operatorDialog} from './context.ts';
 import type {LiveContext,Pair,Commit} from './auto.ts';
 import {routeTask,type Registry} from './route.ts';
 import type {Report} from './report.ts';
+import {UncertainSelection} from './selection.ts';
 import {clean} from './display.ts';
 
 export type Setters={setModel(m:Model):Promise<boolean>;setThinkingLevel(l:ThinkingLevel):void;getThinkingLevel():ThinkingLevel};
@@ -45,7 +46,7 @@ export function autoResolver(pi:Setters,readPolicy:()=>Promise<RouterConfig>,lev
       present(ctx,{...result,mode:'auto',status:picked?'picked':'applied',...(picked?{picked,choices}:{})});
       return {model:physical,thinkingLevel:target.thinking};
     } catch (e) {
-      const message=e instanceof RouteFailure ? e.message : e instanceof Error && e.message==='selection changed during routing; your choice kept' ? e.message : 'routing cancelled or could not complete';
+      const message=e instanceof UncertainSelection ? 'concurrent selection could not be verified; check your model and thinking level' : e instanceof RouteFailure ? e.message : e instanceof Error && e.message==='selection changed during routing; your choice kept' ? e.message : 'routing cancelled or could not complete';
       if(sameSession())present(ctx,{...result,mode:'auto',status:'failed',failure:message,choices});
       // Pi 1.7.0 classifies assistant errors by text (pi-ai/utils/retry.js).
       // A router refusal is terminal, not a transient physical-provider failure.
