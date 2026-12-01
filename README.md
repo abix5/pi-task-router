@@ -1,7 +1,30 @@
 # pi-task-router
 
-Pi extension for previewing a model recommendation in the requesting session.
+Pi extension for previewing a model recommendation or applying it to the next user request.
 It does not intercept other tools or change their arguments.
+
+## Route the next user request
+
+Select automatic routing with `pi --model pi-task-router/auto "your task"`, or type
+`/model pi-task-router/auto` in an existing session before sending the next task.
+The qualified model must be installed in the Pi session doing the work. Selecting
+it, loading history, or switching away without submitting a user task does not
+classify anything. `/route <task>` remains a preview, not an automatic switch.
+
+On success, the same message goes once to the winning physical model at its
+recommended thinking level; the session keeps that pair. The **Auto** card
+records the outcome. Selecting auto again opts in for the next new task only.
+If you change models during routing, your newer selection wins and the stale
+request is not sent. Global defaults are not changed.
+
+If classification fails or the winner is unavailable, the TUI offers eligible
+model/level pairs. Only an explicit pick starts a worker. The card distinguishes
+**User pick** from the original classification. Cancel, no eligible choices,
+session replacement or dialog expiry (60 seconds) means no worker is called.
+Print, JSON and RPC never ask: text print exits 1, JSON and RPC emit a terminal
+run error. An RPC prompt acknowledgement is not a successful run. Each decision
+also gets one router summary on stderr. If auto is still current, send a **new**
+message to try again; a failed task is not automatically resent.
 
 ## Preview a task
 
@@ -161,11 +184,5 @@ redirects, or treats a reply as a worker model name.
   [Upstream MIT notice](notices/MODEL-ROUTER-LICENSE).
 - Pi 1.7.0’s [`jev-router.ts`](https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/examples/extensions/jev-router.ts)
   demonstrates a bounded choice question with named criteria. Here the answer
-  names a local task class; there is no virtual model, post-edit switch, or
-  default worker on failure. [Upstream MIT notice](notices/PI-LICENSE).
-
-Select automatic routing with `pi --model pi-task-router/auto "your task"`, or type
-`/model pi-task-router/auto` in an existing session before sending the next task.
-The qualified model must be installed in the Pi session doing the work. Selecting
-it, loading history, or switching away without submitting a user task does not
-classify anything. `/route <task>` remains a preview, not an automatic switch.
+  names a local task class; there is no post-edit switch or default worker
+  on failure. [Upstream MIT notice](notices/PI-LICENSE).

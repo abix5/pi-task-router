@@ -4,7 +4,7 @@ import type {Report} from './report.ts';
 export type Layout={visibleWidth(s:string):number;wrapTextWithAnsi(s:string,width:number):string[]};
 // Reports retain raw data. Only terminal text loses escape sequences, control
 // characters (including bidi overrides), and embedded line breaks.
-const clean=(s:string)=>stripVTControlCharacters(s).replace(/[\p{Cc}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu,' ');
+export const clean=(s:string)=>stripVTControlCharacters(s).replace(/[\p{Cc}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu,' ');
 const pair=(p:{model:string;thinking:string})=>`${p.model} · ${p.thinking}`;
 const label=(r:Report)=>r.mode==='auto'?'Auto':r.mode==='advice'?'Advice':'Preview';
 const source=(r:Report,format:(s:string)=>string=s=>s)=>'adapter' in r ? `${format(r.classifier)} · ${r.adapter} · ${r.elapsedMs===null?'latency unavailable':`${r.elapsedMs} ms`}` : 'unavailable';
@@ -12,6 +12,7 @@ const reason=(r:Extract<Report,{ok:false}>)=>r.reason+('detail' in r && r.detail
 const percent=new Intl.NumberFormat('en-US',{style:'percent',maximumSignificantDigits:16});
 function rows(r:Report) {
   const lines=[`${label(r)} · ${r.status}`];
+  if(r.picked)lines.push(`User pick  ${pair(r.picked)}`);
   if(r.failure)lines.push(`Reason  ${r.failure}`);
   if(r.ok){
     lines.push(`Target  ${r.target ? pair(r.target) : `unavailable (${r.unavailableReason})`}`,`Class   ${r.classId}`);
@@ -23,6 +24,7 @@ function rows(r:Report) {
     if(!r.candidates.length)lines.push('  none');
     for(const c of r.candidates)lines.push(`  ${c.classId}: ${pair(c)}`);
   } else lines.push(`Reason  ${reason(r)}`,'Evidence unavailable');
+  if(!r.ok && r.choices?.length)lines.push('Eligible:',...r.choices.map(c=>`  ${c.classId}: ${pair(c)}`));
   lines.push(`Source  ${source(r)}`);
   return lines.map(clean);
 }
@@ -40,9 +42,11 @@ export function card(r:Report,tui:Layout) {
 function compact(s:string,max=100){const chars=Array.from(clean(s));return chars.length<=max?chars.join(''):chars.slice(0,max-1).join('')+'…';}
 function few<T>(list:T[],format:(v:T)=>string){return [...list.slice(0,3).map(format),...(list.length>3?[`… (+${list.length-3})`]:[])].join(', ') || 'none';}
 export function summary(r:Report) {
+  const disposition=r.picked?` | user pick=${compact(pair(r.picked))}`:r.failure?` | ${compact(r.failure)}`:'';
+  if(!r.ok && r.mode==='auto')return `Auto · ${r.status}: ${compact(reason(r))}${disposition} | evidence unavailable | ${source(r,compact)}`;
   if(!r.ok)return `${label(r)}: Route blocked: ${compact(reason(r))} | evidence unavailable | ${source(r,compact)}`;
   const target=r.target ? `${compact(r.target.model)} · ${r.target.thinking}` : `unavailable (${r.unavailableReason})`;
   const evidence=r.evidence.kind==='choice-only'?'choice only, no probabilities':few(Object.entries(r.evidence.byClass),([k,v])=>`${compact(k,32)}=${v}`);
   const eligible=few(r.candidates,c=>`${compact(c.classId,32)}: ${compact(c.model)} · ${c.thinking}`);
-  return `${label(r)}${r.mode==='auto'?` · ${r.status}`:''}: ${compact(r.classId)} → ${target} | ${evidence} | why=${compact(r.why)}${r.failure?` | ${compact(r.failure)}`:''} | eligible=${eligible} | ${source(r,compact)}`;
+  return `${label(r)}${r.mode==='auto'?` · ${r.status}`:''}: ${compact(r.classId)} → ${target} | ${evidence} | why=${compact(r.why)}${disposition} | eligible=${eligible} | ${source(r,compact)}`;
 }

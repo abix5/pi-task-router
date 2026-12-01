@@ -9,6 +9,7 @@ globalThis.record = (kind, data = {}) => appendFileSync(process.env.TRACE, JSON.
 globalThis.fetch = globalThis.fixtureFetch = async (url, opts) => {
   if (String(url) !== 'https://classifier.example/v1/systemone') return deny();
   record('decision', {task:JSON.parse(opts.body).state.task,redirect:opts.redirect});
+  if(process.env.CLASSIFIER_STALL)return new Promise(()=>{});
   if (process.env.NATIVE_CLASSIFIER==='redirect') {
     if (opts.redirect==='error') throw Error('redirect refused by fixture transport');
     record('followedRedirect');

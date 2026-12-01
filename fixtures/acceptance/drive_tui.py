@@ -55,6 +55,16 @@ try:
         wait_for(lambda: recorded("noop"))
         # The command ran in the restored session. As for plain TUI, clean up
         # below: PTY process exit is not the restoration milestone.
+    elif mode.startswith("recovery-"):
+        wait_for(lambda: recorded("start", "startup"))
+        os.write(fd,b"attempt recovery\r")
+        if mode != "recovery-none":
+            wait_for(lambda: b"Choose a pair or cancel" in screen)
+            wait_for(lambda: "example/build · off".encode() in screen)
+            os.write(fd, b"\x1b" if mode == "recovery-cancel" else b"\r")
+        picked = mode == "recovery-pick"
+        wait_for(lambda: ("Auto · picked" if picked else "Auto · failed").encode() in screen)
+        wait_for(lambda: recorded("ended"))
     elif mode == "auto-turns":
         def count(kind, reason=None):
             with open(os.environ["TRACE"]) as f:
