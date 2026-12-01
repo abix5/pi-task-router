@@ -33,4 +33,4 @@
 
 - [x] 6.1 Guard the live selection and per-model thinking preferences before classification and through commit/rollback. Verify: on stock Pi, attempts via model set/cycle, level set/cycle and per-model preference set/remove are visibly refused, do not persist and are not replayed; preferences remain unchanged in Sol’s held-observer case.
 - [x] 6.2 Remove concurrent-selection reconciliation; keep abort, input identity and per-session isolation. Verify: Esc/RPC abort during classification/auth/partial switch produces no stale dispatch and leaves the exact original pair; normal decisions (including delayed defaults), recovery, ordinary sessions and selection after unlock work.
-- [ ] 6.3 Verify the package. Verify: typecheck, strict OpenSpec validation, isolated packed smoke and three consecutive green offline full suites.
+- [x] 6.3 Verify the package. Verify: typecheck, strict OpenSpec validation, isolated packed smoke and three consecutive green offline full suites.
