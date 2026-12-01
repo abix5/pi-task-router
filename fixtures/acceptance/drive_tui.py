@@ -49,10 +49,10 @@ def recorded(kind, reason=None):
 
 
 try:
-    if mode == "resume":
+    if mode in ("resume", "resume-prompt"):
         wait_for(lambda: b"picker-fixture" in screen)
         os.write(fd, b"\r")
-        wait_for(lambda: recorded("noop"))
+        wait_for(lambda: recorded("noop" if mode == "resume" else "chat"))
         # The command ran in the restored session. As for plain TUI, clean up
         # below: PTY process exit is not the restoration milestone.
     elif mode.startswith("recovery-"):

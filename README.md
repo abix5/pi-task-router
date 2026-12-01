@@ -26,6 +26,13 @@ run error. An RPC prompt acknowledgement is not a successful run. Each decision
 also gets one router summary on stderr. If auto is still current, send a **new**
 message to try again; a failed task is not automatically resent.
 
+On `-c`, `--resume`, `--session <file>` or fork, Pi restores the selection of
+that branch. A saved, available concrete pair stays concrete, including on the
+next message. Restoring auto (or overriding with `--model pi-task-router/auto`)
+waits for new input. A session killed before Pi’s first disk flush has no saved
+selection to restore. If its saved model disappeared, Pi may choose its own
+startup fallback; the router only acts if the resulting selection is auto.
+
 ## Preview a task
 
 In an operator session, run `/route review this migration`. Pi displays the

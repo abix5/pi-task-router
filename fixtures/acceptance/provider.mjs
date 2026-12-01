@@ -6,7 +6,7 @@ export default function fakeProvider(pi) {
   const cost = {input:0,output:0,cacheRead:0,cacheWrite:0};
   pi.registerProvider('example', {
     baseUrl:'https://chat.invalid', apiKey:'offline-fixture', api:'offline-chat',
-    models:['parent','build',...(process.env.CASE_TWIN ? ['latest/Review'] : []),'latest/review'].map(id => ({id,name:id,reasoning:id==='latest/review',input:['text'],cost,contextWindow:32000,maxTokens:1000})),
+    models:['parent','build',...(process.env.CASE_TWIN ? ['latest/Review'] : []),...(process.env.MISSING_WORKER?[]:['latest/review'])].map(id => ({id,name:id,reasoning:id==='latest/review',input:['text'],cost,contextWindow:32000,maxTokens:1000})),
     streamSimple(model, ctx, opts) {
       record('chat', {model:model.id,provider:model.provider,thinking:opts.reasoning ?? 'off',task:ctx.messages.findLast(m=>m.role==='user')?.content,reportInContext:JSON.stringify(ctx.messages).includes('Evaluate an existing change for defects')});
       const last = ctx.messages.at(-1);
