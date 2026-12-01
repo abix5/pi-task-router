@@ -6,7 +6,7 @@
   "type": "module",
   "repository": "github:abix5/pi-task-router",
   "keywords": ["pi-package", "pi-extension"],
-  "files": ["index.ts", "src", "examples", "README.md"],
+  "files": ["index.ts", "src", "examples", "notices", "README.md"],
   "pi": {"extensions": ["./index.ts"]},
   "engines": {"node": ">=24"},
   "scripts": {"typecheck": "tsc --noEmit", "test": "node --experimental-strip-types --test"},

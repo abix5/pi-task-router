@@ -1,8 +1,8 @@
 # pi-task-router
 
 Pi extension for selecting a model **before a new task starts**. It does not
-switch the current session’s model. In development: this first slice contains
-the configuration and decision core, not the command or Herdr integration.
+switch the current session’s model. In development: the configuration, decision core and classifier adapters are implemented;
+the command and Herdr integration are not.
 
 ## Owner configuration
 
@@ -86,3 +86,14 @@ your class IDs. Choose `json-object` explicitly for services that support JSON
 objects but not schemas. Both modes require a completed, non-refused JSON
 answer with an exact local class ID. Neither retries in a weaker mode, follows
 redirects, or treats a reply as a worker model name.
+
+## Acknowledgments
+
+- [`@alexeiled/pi-model-router` 0.25.0](https://unpkg.com/@alexeiled/pi-model-router@0.25.0/README.md)
+  informed the text-only advisor interface and typed classifier lookup. We do
+  not adopt its background recommendations or per-turn model switching.
+  [Upstream MIT notice](notices/MODEL-ROUTER-LICENSE).
+- Pi 1.7.0’s [`jev-router.ts`](https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/examples/extensions/jev-router.ts)
+  demonstrates a bounded choice question with named criteria. Here the answer
+  names a local task class; there is no virtual model, post-edit switch, or
+  default worker on failure. [Upstream MIT notice](notices/PI-LICENSE).
