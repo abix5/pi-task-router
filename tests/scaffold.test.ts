@@ -17,7 +17,7 @@ test('loading without configuration or Herdr is inert', async t => {
   });
   const h = offlineHarness();
   const { default: load } = await import(new URL(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).pi.extensions[0], new URL('../', import.meta.url)).href);
-  await load({...h.pi, on() {}, registerCommand() {}});
+  await load({...h.pi, on() {}, registerCommand() {},registerTool() {},appendEntry() {}});
   assert.deepEqual(h.events, []);
   assert.equal(h.currentModel(), 'example/parent');
 });

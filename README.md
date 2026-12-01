@@ -27,6 +27,20 @@ stderr, leaves stdout empty, and still exits **0**: Pi catches extension
 command errors. Exit status is not evidence that a worker was selected or
 launched. `/route` is a human preview only.
 
+## Advice for the calling model
+
+`route_task({"task":"review this migration"})` returns the report as both
+JSON text in `content` and an object in `details`. It works in parent or child
+sessions without a spawner. The caller decides what to do next; asking for
+advice never sends the task to a worker. For example:
+
+| Classifier/registry outcome | What the report tells you |
+| --- | --- |
+| Scored: review .8, build .2 | `evidence.byClass` contains those values unchanged; `target` might be `example/latest/review · high`. `candidates` lists eligible class/model/level rows. |
+| Label only: review | `evidence.kind` is `choice-only`; there is no score map. `why` is the configured review description. |
+| Review wins but its model or level is unavailable | The class and evidence remain; `selectedClassEligible` is false, `target` is null, and `unavailableReason` explains why. Other eligible rows are not substitutions. |
+| Invalid policy before classification | `status: "failed"`, `reason: "config"`; no winning class, why, or fabricated classifier latency. |
+
 ## Owner configuration
 
 Start with [`examples/task-router.json`](examples/task-router.json). Copy it to
