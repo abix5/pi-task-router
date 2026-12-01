@@ -7,8 +7,8 @@ export default function fakeProvider(pi) {
   pi.registerProvider('example', {
     baseUrl:'https://chat.invalid', apiKey:'offline-fixture', api:'offline-chat',
     models:['parent','build',...(process.env.CASE_TWIN ? ['latest/Review'] : []),'latest/review'].map(id => ({id,name:id,reasoning:id==='latest/review',input:['text'],cost,contextWindow:32000,maxTokens:1000})),
-    streamSimple(model, ctx) {
-      record('chat', {model:model.id,reportInContext:JSON.stringify(ctx.messages).includes('Evaluate an existing change for defects')});
+    streamSimple(model, ctx, opts) {
+      record('chat', {model:model.id,provider:model.provider,thinking:opts.reasoning ?? 'off',task:ctx.messages.findLast(m=>m.role==='user')?.content,reportInContext:JSON.stringify(ctx.messages).includes('Evaluate an existing change for defects')});
       const last = ctx.messages.at(-1);
       if(last.role === "toolResult") record("reply", {text:last.content[0]?.text});
       const text = typeof last.content === 'string' ? last.content : last.content.map(c=>c.text).join('');
@@ -24,6 +24,10 @@ export default function fakeProvider(pi) {
     },
   });
   pi.registerTool({name:'subagent',label:'Independent spawn',description:'Record arguments',parameters:{type:'object',properties:{task:{type:'string'},model:{type:'string'}}},execute:async(_,args)=>{record('unrelatedSpawn',{args});return {content:[{type:'text',text:'ok'}],details:{}};}});
+  if(process.env.TRACE_AUTO){
+    pi.on('model_select',(e)=>record('selected',{reason:`${e.model.provider}/${e.model.id}`}));
+    pi.on('agent_end',()=>record('ended'));
+  }
   pi.on('session_start', (e,ctx) => record('start',{reason:e.reason,id:ctx.sessionManager.getSessionId(),file:ctx.sessionManager.getSessionFile()}));
   pi.on('session_tree', e=>record('tree',{old:e.oldLeafId,leaf:e.newLeafId}));
   pi.registerCommand('fixture-rewind',{description:'Jump back without summarizing',handler:async(id,ctx)=>{await ctx.navigateTree(id,{summarize:false})}});

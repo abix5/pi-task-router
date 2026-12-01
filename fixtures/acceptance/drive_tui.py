@@ -55,6 +55,19 @@ try:
         wait_for(lambda: recorded("noop"))
         # The command ran in the restored session. As for plain TUI, clean up
         # below: PTY process exit is not the restoration milestone.
+    elif mode == "auto-turns":
+        def count(kind, reason=None):
+            with open(os.environ["TRACE"]) as f:
+                f.seek(trace_offset)
+                return sum(e["kind"] == kind and (reason is None or reason == e.get("reason")) for e in map(json.loads,f))
+        wait_for(lambda: recorded("start", "startup"))
+        for i, text in enumerate(["first concrete", "second concrete", "first auto", "still concrete", "second auto"]):
+            if i in (2,4):
+                os.write(fd,b"/model pi-task-router/auto\r")
+                wait_for(lambda i=i: count("selected", "pi-task-router/auto") == (1 if i == 2 else 2))
+            os.write(fd,text.encode() + b"\r")
+            wait_for(lambda i=i: count("ended") == i + 1)
+        wait_for(lambda: "Auto · applied".encode() in screen)
     elif mode in ("preview-card", "saved-card", "tool-card"):
         wait_for(lambda: recorded("start", "startup"))
         if mode == "preview-card":

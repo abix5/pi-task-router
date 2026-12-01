@@ -1,3 +1,4 @@
+import {autoResolver,type Setters} from './src/apply.ts';
 import {registerAuto} from './src/auto.ts';
 import { loadConfig, type RouterConfig } from './src/config.ts';
 import { advisoryReport, reportEntry, type AdvisoryMode, type Report } from './src/report.ts';
@@ -28,8 +29,11 @@ async function hostLevels():Promise<Registry['supportedLevels']> {
   return (await import('@earendil-works/pi-ai')).getSupportedThinkingLevels;
 }
 
-export default async function taskRouter(pi:Commands & Parameters<typeof registerAuto>[0], layout=()=>import('@earendil-works/pi-tui')) {
-  registerAuto(pi,async()=>{throw Error('Auto route unavailable');});
+export default async function taskRouter(pi:Commands & Setters & Parameters<typeof registerAuto>[0], layout=()=>import('@earendil-works/pi-tui')) {
+  registerAuto(pi,autoResolver(pi,ownerPolicy,hostLevels,(ctx,r)=>{
+    if(ctx.mode==='tui' && ctx.hasUI)pi.appendEntry(reportEntry,r);
+    else process.stderr.write(`${summary(r)}\n`);
+  }));
   registerRouter(pi,ownerPolicy,hostLevels,await layout());
 }
 export function registerRouter(pi: Commands, readPolicy: () => Promise<RouterConfig>, levels:typeof hostLevels,tui:Layout): void {

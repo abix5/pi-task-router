@@ -6,7 +6,7 @@ export type Layout={visibleWidth(s:string):number;wrapTextWithAnsi(s:string,widt
 // characters (including bidi overrides), and embedded line breaks.
 const clean=(s:string)=>stripVTControlCharacters(s).replace(/[\p{Cc}\p{Zl}\p{Zp}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu,' ');
 const pair=(p:{model:string;thinking:string})=>`${p.model} · ${p.thinking}`;
-const label=(r:Report)=>r.mode==='advice'?'Advice':'Preview';
+const label=(r:Report)=>r.mode==='auto'?'Auto':r.mode==='advice'?'Advice':'Preview';
 const source=(r:Report,format:(s:string)=>string=s=>s)=>'adapter' in r ? `${format(r.classifier)} · ${r.adapter} · ${r.elapsedMs===null?'latency unavailable':`${r.elapsedMs} ms`}` : 'unavailable';
 const reason=(r:Extract<Report,{ok:false}>)=>r.reason+('detail' in r && r.detail ? ` (${r.detail})` : '');
 const percent=new Intl.NumberFormat('en-US',{style:'percent',maximumSignificantDigits:16});
@@ -43,5 +43,5 @@ export function summary(r:Report) {
   const target=r.target ? `${compact(r.target.model)} · ${r.target.thinking}` : `unavailable (${r.unavailableReason})`;
   const evidence=r.evidence.kind==='choice-only'?'choice only, no probabilities':few(Object.entries(r.evidence.byClass),([k,v])=>`${compact(k,32)}=${v}`);
   const eligible=few(r.candidates,c=>`${compact(c.classId,32)}: ${compact(c.model)} · ${c.thinking}`);
-  return `${label(r)}: ${compact(r.classId)} → ${target} | ${evidence} | why=${compact(r.why)} | eligible=${eligible} | ${source(r,compact)}`;
+  return `${label(r)}${r.mode==='auto'?` · ${r.status}`:''}: ${compact(r.classId)} → ${target} | ${evidence} | why=${compact(r.why)} | eligible=${eligible} | ${source(r,compact)}`;
 }

@@ -1,0 +1,45 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {harness} from '../fixtures/acceptance/harness.mjs';
+const auto='pi-task-router/auto';
+test('CLI delivers the same user message once at the recommended physical level',t=>{
+  const h=harness(t),r=h.run(['--model',auto,'-p','review first']);
+  const calls=h.events().filter(e=>['decision','chat'].includes(e.kind));
+  assert.deepEqual(calls.map(e=>e.kind),['decision','chat']);
+  assert.equal(calls[0].task,'review first');
+  assert.deepEqual([calls[1].provider,calls[1].model,calls[1].thinking],['example','latest/review','high']);
+  assert.deepEqual(calls[1].task,[{type:'text',text:'review first'}]);
+  assert.match(r.stderr,/Auto · applied/);assert.equal(r.stdout.trim(),'ok');
+});
+
+import {readFileSync} from 'node:fs';
+import {join} from 'node:path';
+test('real /model in a multi-turn TUI: two selections, two applied cards, no default change',t=>{
+  const h=harness(t),settings=()=>JSON.parse(readFileSync(join(h.agent,'settings.json')));
+  const before=settings();
+  h.tty('auto-turns',[],{extraEnv:{TRACE_AUTO:'1'}});
+  const events=h.events(), calls=events.filter(e=>['decision','chat'].includes(e.kind));
+  assert.deepEqual(calls.map(e=>e.kind==='decision'?`classify ${e.task}`:`${e.model} ${e.thinking} ${e.task[0].text}`),[
+    'parent off first concrete','parent off second concrete','classify first auto','latest/review high first auto',
+    'latest/review high still concrete','classify second auto','latest/review high second auto']);
+  assert.equal(settings().defaultModel,before.defaultModel);assert.equal(settings().defaultThinkingLevel,before.defaultThinkingLevel);
+  const entries=readFileSync(events.find(e=>e.kind==='start').file,'utf8').trim().split('\n').map(l=>JSON.parse(l));
+  assert.deepEqual(entries.filter(e=>e.customType==='pi-task-router:report').map(e=>e.data.status),['applied','applied']);
+});
+
+import {root} from '../fixtures/acceptance/harness.mjs';
+import {rpc,until} from '../fixtures/acceptance/rpc.mjs';
+test('a later explicit selection must survive an in-flight router setter auth check',async t=>{
+  const h=harness(t), p=rpc(t,h,['-e',`${root}/fixtures/acceptance/delayed-auth.mjs`,'--model',auto]);
+  await p.send('prompt',{message:'/fixture-arm-auth'});
+  const run=p.prompt('review during auth');
+  await until(()=>h.events().some(e=>e.kind==='auth-wait'),'router awaiting physical credentials');
+  await p.send('set_model',{provider:'example',modelId:'build'});
+  assert.equal((await p.send('get_state')).model.id,'build');
+  await p.send('prompt',{message:'/fixture-release-auth'});
+  const ended=await run;
+  assert.equal(ended.messages.at(-1).stopReason,'error');
+  assert.equal(h.events().filter(e=>e.kind==='decision').length,1);
+  assert.deepEqual(h.events().filter(e=>e.kind==='chat'),[]);
+  assert.equal((await p.send('get_state')).model.id,'build','router overwrote the newer explicit selection');
+});

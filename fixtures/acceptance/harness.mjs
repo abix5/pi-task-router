@@ -37,8 +37,8 @@ export function harness(t, {tarball}={}) {
     assert.doesNotMatch(p.stderr,/Failed to load extension|Extension error/i);
     return p;
   }
-  function tty(mode,args) {
-    const spec=cliArgs(args);
+  function tty(mode,args,opts) {
+    const spec=cliArgs(args,opts);
     const python=process.env.PATH.split(delimiter).map(d=>join(d,'python3')).find(existsSync);
     assert.ok(python,'POSIX PTY tests require Python 3');
     const p=spawnSync(python,[join(here,'drive_tui.py'),mode,process.execPath,...spec.args],{...spec.options,timeout:30000});
