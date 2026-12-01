@@ -52,3 +52,19 @@ test('changing away and back invalidates a request still in preflight',async t=>
   await until(()=>p.events.some(e=>e.type==='agent_end'),'stale run ended');
   assert.deepEqual(h.events().filter(e=>['guard','chat'].includes(e.kind)),[]);
 });
+
+for(const first of ['older-text','newer-text'])test(`superseded preflight, ${first} released first: classifier and stream both see only newer text`,async t=>{
+  const h=harness(t),p=rpc(t,h,['-e',`${root}/fixtures/acceptance/held-inputs.mjs`,'--model','pi-task-router/auto']);
+  const prompts={};
+  for(const text of ['older-text','newer-text']){
+    prompts[text]=p.send('prompt',{message:text});
+    await until(()=>h.events().some(e=>e.kind==='held' && e.text===text),`preflight: ${text}`);
+  }
+  let runs=0;
+  for(const text of [first,first==='older-text'?'newer-text':'older-text']){
+    await p.send('prompt',{message:'/fixture-release '+text});await prompts[text];runs++;
+    await until(()=>p.events.filter(e=>e.type==='agent_end').length>=runs,`ended ${text}`);
+    if(runs===1 && first==='older-text')assert.deepEqual(h.events().filter(e=>e.kind==='chat'||e.kind==='decision'),[]);
+  }
+  assert.deepEqual(h.events().filter(e=>e.kind==='decision'||e.kind==='chat').map(e=>[e.kind,e.kind==='decision'?e.task:e.task[0].text]),[['decision','newer-text'],['chat','newer-text']]);
+});

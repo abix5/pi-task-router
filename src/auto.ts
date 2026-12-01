@@ -5,7 +5,7 @@ import type {RouterContext} from './context.ts';
 import type {Model} from './decision.ts';
 
 import {changesSince,concurrentSelection,type Journal,type Selected} from './selection.ts';
-export type LiveContext=RouterContext & {model?:Model;sessionManager:Journal & {getSessionId():string}};
+export type LiveContext=RouterContext & {model?:Model;abort():void;sessionManager:Journal & {getSessionId():string}};
 type Request={reason:string;signal?:AbortSignal};
 export type Pair={model:Model;thinkingLevel:string};
 type Input={text:string;source:string;images?:unknown[];streamingBehavior?:'steer'|'followUp'};
@@ -21,13 +21,15 @@ const isAuto=(ctx:LiveContext)=>ctx.model?.provider==='pi-task-router' && ctx.mo
 export type Commit=(target:Model,verify:()=>void)=>Promise<void>;
 export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,signal:AbortSignal,commit:Commit,sameSession:()=>boolean)=>Promise<Pair>) {
   let generation=new AbortController();
-  let pending:{session:string;anchor:string|null;text:string;envelope:unknown[];started:boolean}|undefined;
+  type Submission={session:string;anchor:string|null;text:string;envelope:unknown[]};
+  let pending:Submission|undefined, active:Submission|undefined;
+  const captured=new WeakSet<unknown[]>();
   // Attribute model_select to the setter that caused it, not to whichever
   // model ID happened to be expected when asynchronous auth finished.
   const writing=new AsyncLocalStorage<Model>();
   let choice:Selected|undefined;
   let lifetime={};
-  function invalidate(){generation.abort();generation=new AbortController();pending=undefined;}
+  function invalidate(){generation.abort();generation=new AbortController();pending=undefined;active=undefined;}
   pi.on('model_select',(e)=>{
     if(writing.getStore()===e.model)return;
     choice={model:e.model,level:pi.getThinkingLevel()};
@@ -38,7 +40,7 @@ export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,s
       choice={...choice,level:e.level};
   });
   for(const event of ['session_shutdown','session_tree'] as const) pi.on(event,()=>{lifetime={};choice=undefined;invalidate();});
-  pi.on('agent_end',invalidate);
+  pi.on('agent_end',()=>{active=undefined;});
   pi.on('input',(e,ctx)=>{
     if(isAuto(ctx) && e.streamingBehavior){
       // Pi constructs a different user message for the streaming queue. It
@@ -53,17 +55,26 @@ export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,s
     // before_agent_start. Give each submission its own identity without adding a
     // marker to the prompt, altering attachments, or reading attachment data.
     const envelope=e.images?.slice() ?? [];
-    pending={text:e.text,anchor:ctx.sessionManager.getLeafId(),session:ctx.sessionManager.getSessionId(),envelope,started:false};
+    captured.add(envelope);
+    pending={text:e.text,anchor:ctx.sessionManager.getLeafId(),session:ctx.sessionManager.getSessionId(),envelope};
     return {action:'transform',text:e.text,images:envelope};
   });
   pi.on('before_agent_start',(e,ctx)=>{
-    if(pending) pending.started=isAuto(ctx) && e.messageType==='user' && pending.envelope===e.images && pending.session===ctx.sessionManager.getSessionId();
+    active=undefined;
+    if(e.messageType!=='user')return;
+    if(pending && pending.envelope===e.images && isAuto(ctx) && pending.session===ctx.sessionManager.getSessionId()){
+      active=pending;pending=undefined;
+    }else if(e.images && captured.has(e.images)){
+      // A newer submission/selection invalidated this specific preflight. It
+      // may now be on a concrete model, so waiting for route() is not safe.
+      ctx.abort();
+    }
   });
   pi.registerVirtualModel({provider:'pi-task-router',id:'auto',name:'Auto (task router)',async route(req,ctx){
     if(req.reason!=='user')throw Error('Auto requires a new user request');
-    const task=pending;
-    pending=undefined;
-    if(!task?.started || !task.text.trim() || !isAuto(ctx) || task.session!==ctx.sessionManager.getSessionId())throw Error('Auto requires an unambiguous new user request');
+    const task=active;
+    active=undefined;
+    if(!task || !task.text.trim() || !isAuto(ctx) || task.session!==ctx.sessionManager.getSessionId())throw Error('Auto requires an unambiguous new user request');
     const signal=AbortSignal.any([generation.signal,...(req.signal?[req.signal]:[])]);
     signal.throwIfAborted();
     const life=lifetime;
