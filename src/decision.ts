@@ -16,7 +16,7 @@ export class ClassifierFailure extends Error {
 
 type Model = { provider: string; id: string; api: string; type?: string };
 // Structural subset of Pi's ModelRegistry; no provider request or key retrieval.
-export interface ChatRegistry<M extends Model> {
+export interface ChatRegistry<M extends Model = Model> {
   find(provider: string, id: string): M | undefined;
   hasConfiguredAuth(model: M): boolean;
   getAvailable(): readonly M[];

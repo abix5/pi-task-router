@@ -1,8 +1,16 @@
 # pi-task-router
 
 Pi extension for selecting a model **before a new task starts**. It does not
-switch the current session’s model. In development: the configuration, decision core and classifier adapters are implemented;
-the command and Herdr integration are not.
+switch the current session’s model. The operator preview is available; Herdr dispatch is not yet implemented.
+
+## Preview a task
+
+In an operator session, run `/route review this migration`. Pi displays the
+chosen class and exact worker ID (for example `review → example/latest/review`).
+Preview sends the bounded task text to your configured classifier, so do not
+include anything you would not disclose to it. It does **not** send a worker
+prompt, launch a child or change your conversation’s model. `/route` without
+a task prints usage and sends nothing.
 
 ## Owner configuration
 

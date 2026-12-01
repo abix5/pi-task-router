@@ -15,7 +15,7 @@
 
 ## 3. Operator preview and failure handling
 
-- [ ] 3.1 Register `/route <task>` in operator contexts against the shared decision operation. Document the task-text disclosure and the difference between preview and dispatch. Verify: a preview in an existing session prints the expected class/ID, with zero worker calls, child launches and model changes; empty input prints usage with zero classifications. No `/route-new`, launcher or settings command is registered.
+- [x] 3.1 Register `/route <task>` in operator contexts against the shared decision operation. Document the task-text disclosure and the difference between preview and dispatch. Verify: a preview in an existing session prints the expected class/ID, with zero worker calls, child launches and model changes; empty input prints usage with zero classifications. No `/route-new`, launcher or settings command is registered.
 - [ ] 3.2 Implement shared cancellation, deadline and user-visible failure outcomes. Verify: UI timeout shows a reason and asks; dismissal/cancel does not dispatch, and an explicitly selected retry respects the budget and uses the same assignment. Headless failure returns a reason, not success; no automatic retry. Confirm late completion after cancellation cannot apply even if the adapter ignores abort.
 
 ## 4. Parent prelaunch adapter
