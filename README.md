@@ -72,3 +72,17 @@ without scores. Neither mode estimates confidence or uses a score to pick a work
 A CLIProxyAPI deployment with a System One plugin and path rewrite is one
 possible endpoint. The adapter sends System One data, not Chat Completions data,
 regardless of the proxy's internal path. No proxy is required or preconfigured.
+
+### OpenAI-compatible Chat Completions
+
+For a chat classifier, use a full Chat Completions URL, for example:
+
+```json
+{"protocol":"openai-chat-json","endpoint":"https://classifier.example/v1/chat/completions","model":"advisor","output":"json-schema","apiKeyEnv":"TASK_ROUTER_KEY","timeoutMs":2500,"maxTaskChars":4000}
+```
+
+`json-schema` requests strict structured output with `classId` constrained to
+your class IDs. Choose `json-object` explicitly for services that support JSON
+objects but not schemas. Both modes require a completed, non-refused JSON
+answer with an exact local class ID. Neither retries in a weaker mode, follows
+redirects, or treats a reply as a worker model name.
