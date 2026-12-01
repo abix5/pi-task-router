@@ -63,5 +63,20 @@ test('newer explicit model AND nondefault level survive a delayed setter',async 
 for(const fault of ['reject','clamp','scope'])test(`unverified setter (${fault}) cannot release the physical request`,async t=>{
   const h=harness(t),p=rpc(t,h,['--model',auto],{extraEnv:{SETTER_FAULT:fault}});
   const end=await p.prompt('routed task');assert.equal(end.messages.at(-1).stopReason,'error');
-  assert.deepEqual(h.events().filter(e=>['decision','setter','chat'].includes(e.kind)).map(e=>e.kind),['decision','setter']);
+  assert.deepEqual(h.events().filter(e=>['decision','chat'].includes(e.kind)).map(e=>e.kind),['decision']);
+  const state=await p.send('get_state');assert.deepEqual([state.model.id,state.thinkingLevel],['auto','off']);
+  const saved=(await p.send('get_entries')).entries;assert.equal(saved.filter(e=>e.type==='model_change').at(-1).modelId,'auto');
+});
+
+test('abort during auth restores the saved auto pair and a fresh task routes normally',async t=>{
+  const h=harness(t),p=rpc(t,h,['-e',`${root}/fixtures/acceptance/delayed-auth.mjs`,'--model',auto]);
+  const before=await p.send('get_state');
+  await p.send('prompt',{message:'/fixture-arm-auth'});const run=p.prompt('abort while checking auth');
+  await until(()=>h.events().some(e=>e.kind==='auth-wait'),'router awaiting credentials');
+  const abort=p.send('abort');await p.send('get_state');await p.send('prompt',{message:'/fixture-release-auth'});await abort;await run;
+  const state=await p.send('get_state');assert.deepEqual([state.model.provider,state.model.id,state.thinkingLevel],[before.model.provider,before.model.id,before.thinkingLevel]);
+  assert.deepEqual(h.events().filter(e=>e.kind==='chat'),[]);
+  const saved=readFileSync(state.sessionFile,'utf8').trim().split('\n').map(l=>JSON.parse(l));assert.equal(saved.filter(e=>e.type==='model_change').at(-1).modelId,'auto');
+  await p.prompt('fresh after abort');assert.deepEqual(h.events().filter(e=>e.kind==='decision').map(e=>e.task),['abort while checking auth','fresh after abort']);
+  assert.deepEqual(h.events().filter(e=>e.kind==='chat').map(e=>[e.task[0].text,e.thinking]),[['fresh after abort','high']]);
 });

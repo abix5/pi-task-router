@@ -35,13 +35,13 @@ export function autoResolver(pi:Setters,readPolicy:()=>Promise<RouterConfig>,lev
       const live=()=>candidates().some(c=>c.classId===target.classId && c.model===target.model && c.thinking===target.thinking);
       const sep=target.model.indexOf('/'),physical=registry.find(target.model.slice(0,sep),target.model.slice(sep+1));
       if(!physical || !live() || ctx.model?.provider!=='pi-task-router' || ctx.model.id!=='auto')throw new RouteFailure('selection or eligibility changed');
-      if(!await commit(physical))throw new RouteFailure('model switch rejected');
-      signal.throwIfAborted();
-      const matches=()=>ctx.model?.provider===physical.provider && ctx.model?.id===physical.id;
-      if(!matches() || !live())throw new RouteFailure('model switch did not hold');
-      pi.setThinkingLevel(target.thinking);
-      signal.throwIfAborted();
-      if(!matches() || !live() || pi.getThinkingLevel()!==target.thinking)throw new RouteFailure('model or thinking level did not hold');
+      await commit(physical,()=>{
+        const matches=()=>ctx.model?.provider===physical.provider && ctx.model?.id===physical.id;
+        if(!matches() || !live())throw new RouteFailure('model switch did not hold');
+        pi.setThinkingLevel(target.thinking);
+        signal.throwIfAborted();
+        if(!matches() || !live() || pi.getThinkingLevel()!==target.thinking)throw new RouteFailure('model or thinking level did not hold');
+      });
       present(ctx,{...result,mode:'auto',status:picked?'picked':'applied',...(picked?{picked,choices}:{})});
       return {model:physical,thinkingLevel:target.thinking};
     } catch (e) {
