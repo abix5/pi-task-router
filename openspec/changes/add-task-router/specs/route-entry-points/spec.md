@@ -1,77 +1,53 @@
 ## Purpose
 
-Give orchestrators a prelaunch decision and humans a safe preview without letting either path reroute a conversation in progress.
+Make routing available without a particular spawner and switch a new session only when it starts with the router's auto model selected.
 
 ## ADDED Requirements
 
-### Requirement: Parent-only prelaunch pin
+### Requirement: Advisory tool and human preview
 
-For an explicitly opted-in, verified fresh standalone Herdr `subagent` tool call with `model: "auto"`, the router SHALL classify the supplied task text in the parent before host execution. On success it SHALL substitute exactly one resolved provider/model ID in the `model` argument without confirmation or changing any other argument. A child MUST NOT classify. Concurrent launch decisions MUST stay bound to their own calls; late or cancelled decisions MUST NOT launch work.
+The router SHALL expose `route_task` with task text as its sole argument and `/route <task>` as its human-facing equivalent. Both SHALL return or display the same class, evidence, candidates and availability status, or a clear failure. The tool result MUST be readable by the calling model. Neither SHALL switch model or thinking, launch a session, send the task to a worker, modify another tool call or require a spawn tool. They SHALL work in child sessions as in any other Pi session.
 
-#### Scenario: First and later worker requests
+#### Scenario: Model asks before deciding how to delegate
+- **WHEN** a model calls `route_task` with nonempty task text, with Herdr, a different plugin, or no spawner installed
+- **THEN** it receives the decision and eligible class/model/level rows; it may choose any allowed next action or none. The router never inspects or alters a subsequent spawn.
 
-- **WHEN** a parent submits a fresh standalone task with `model: "auto"` and a valid decision is returned
-- **THEN** Herdr receives the exact model before it creates the child, the first and later worker requests use that ID absent external intervention, and the child makes zero classifier calls.
+#### Scenario: Human previews the same task
+- **WHEN** the operator invokes `/route` with the same task, policy, fixture response and registry
+- **THEN** the display conveys the same decision as the tool, including absent probabilities or an empty list; an empty argument shows usage and makes no classifier request.
 
-#### Scenario: Overlapping assignments
+### Requirement: One-time auto selection at the first worker request
 
-- **WHEN** two eligible spawns with different tasks complete classification in reverse order
-- **THEN** each original call receives only its own decision and retains its own thinking, tools and worktree arguments.
+The extension SHALL register the selectable ID `pi-task-router/auto`. Only a new session started with that selection MAY classify its first user task automatically. Before its first worker request the router SHALL select both the exact physical model and the supported thinking level for the winning eligible class, and use that same pair for the request. The auto entry itself MUST never be sent to a provider. Subsequent turns, retries, tool continuations and background work MUST NOT trigger classification or silently select alternatives.
 
-### Requirement: Respect host and session boundaries
+#### Scenario: Fresh CLI or spawner launch
+- **WHEN** a user or an arbitrary spawner starts `pi --model pi-task-router/auto "review the diff"` with an eligible winning row
+- **THEN** one classification precedes one worker request to that row's exact ID with its level; the next turn shows the concrete selection and makes no second classification.
 
-The router SHALL leave ordinary `subagent` launches (including omitted models and explicit model selections), `subagent_resume`, `subagent_send`, persistent specialist work, forks and unrelated tools untouched. It MUST NOT classify on startup, new session, ordinary input, resume/continue, reload, fork, tree navigation, or any worker turn. It MUST NOT use a model setter, change global defaults or reroute a running session. An unsupported or ambiguous new-launch request using the router sentinel MUST NOT be converted to any model or allowed to start a default worker.
+#### Scenario: Ordinary pinned session or non-user work
+- **WHEN** a session starts on any concrete model, or a summary, extension message, reload or continuation occurs without a fresh auto task
+- **THEN** the router does not classify or switch automatically; if an unresolved sentinel is asked to serve such a request it fails rather than dispatching.
 
-#### Scenario: Existing or explicitly pinned work
+### Requirement: Respect session history and user selection
 
-- **WHEN** a parent resumes or messages a child, reuses a persistent specialist, forks with an explicit model, or starts a new task with a literal model ID
-- **THEN** the original tool and arguments are unchanged and no classifier is invoked.
+A successful auto switch SHALL be session-local and survive normal continue, resume and fork on branches containing the switch. Global defaults MUST NOT change. Restoring a session or selecting auto mid-conversation MUST NOT authorize classification. If an existing branch has auto selected again, the router MUST refuse to route it and explain how to select a concrete model or start a fresh auto session.
 
-#### Scenario: No proof of a standalone launch
+#### Scenario: Continue or fork after the first response
+- **WHEN** a saved routed branch is continued, resumed, or forked after the switch with its model still available and without a new explicit model override
+- **THEN** the session uses its recorded concrete selection and level without a classifier call; an explicit concrete override is left alone.
 
-- **WHEN** an `auto` spawn would fork, target a persistent specialist, or inherit an unknown session mode
-- **THEN** the router blocks that unsupported opt-in with a reason before classification, without modifying the arguments or host settings.
+#### Scenario: Old session returns with auto selected
+- **WHEN** a restored branch predates the switch, is reopened with an explicit auto override, or contains an earlier failed auto attempt
+- **THEN** the router does not treat the next prompt as a new assignment, and no worker receives a request through auto.
 
-#### Scenario: CLI startup is not proof of a new task
+### Requirement: Explicit recovery, never a fallback worker
 
-- **WHEN** Pi starts normally, restores a session using `-c`, `--resume` or `--session`, or loads a fork, reloads, or receives another prompt
-- **THEN** those events alone cause zero classifications and zero router-initiated model changes, even if the restored session has no worker messages.
+On auto decision failure, including a missing winning target, the router SHALL explain why. In a confirmed interactive UI it SHALL offer the eligible concrete model/level choices for an explicit pick or cancellation. Without an eligible choice there is no dispatch. In print, JSON, RPC (even with UI plumbing) or unknown modes it MUST fail the run with a reason, without asking, automatically retrying or silently selecting a model. A stale decision MUST NOT affect another session or override a user's later selection.
 
-### Requirement: Human preview never acts
+#### Scenario: User resolves a classification failure
+- **WHEN** the classifier fails but there are eligible choices in interactive mode
+- **THEN** only an affirmative model/level pick revalidated against live state can start the worker; dismissal, expiry, no eligible choices or session replacement sends no worker request.
 
-The only v1 human routing surface SHALL be `/route <task>`: in an operator session it SHALL display the chosen class and resolved ID on success, without sending a worker prompt, spawning a child, requiring confirmation to switch, or changing a model. Empty input MUST show usage without classification. No start command, launcher or settings UI SHALL be required.
-
-#### Scenario: Preview in an ongoing conversation
-
-- **WHEN** the operator runs `/route review this migration` in a session already using a different model
-- **THEN** the operator sees the class and exact target, the current model stays selected, and no worker request is sent.
-
-### Requirement: Decision failures are visible and fail closed
-
-If classification or target resolution fails, the router SHALL prompt when a UI exists and otherwise return a blocking reason without launching. Only an explicit operator action MAY retry an eligible request; dismissal or cancellation MUST leave it unsent. An aborted or stale launch MUST stay blocked even if its classifier eventually returns. The preview SHALL report failure under the same policy without applying any result. There MUST be no silent fallback, whether a classifier fails or the selected worker later fails.
-
-#### Scenario: Interactive timeout
-
-- **WHEN** a fresh launch times out with a UI available
-- **THEN** the operator sees the failure and a choice to retry or cancel; cancellation launches no child and sends no worker request.
-
-#### Scenario: Headless failure
-
-- **WHEN** an unattended classifier refuses the request, or target authentication is lost before handoff
-- **THEN** the caller receives a blocked tool result with the cause and Herdr is not invoked.
-
-### Requirement: Verify exact worker identity without rerouting
-
-The parent SHALL reject ambiguous normalized model IDs. A verifiably router-pinned
-child SHALL validate its active model against the exact launch pin before its first
-prompt, without classifying or setting a model. Ordinary children MUST be unaffected.
-
-#### Scenario: Parent catalog collision
-
-- **WHEN** two registered IDs collide under Pi’s case-insensitive launch lookup
-- **THEN** the parent reports an ineligible target before invoking Herdr.
-
-#### Scenario: Child registry differs from the parent
-
-- **WHEN** a router-pinned child resolves its launch ID to a different active model
-- **THEN** validation reports a mismatch and no task is sent to any worker model.
+#### Scenario: Unattended classification fails
+- **WHEN** the classifier times out in an auto-started print or RPC run
+- **THEN** the run ends in an error with a safe reason and zero worker requests; text print signals failure by exit status, and RPC reports the failed run independently of its earlier prompt acknowledgement.

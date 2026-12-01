@@ -1,61 +1,49 @@
 ## Purpose
 
-Let owners classify new work in their own terms while retaining local control over which model may execute each class of task.
+Give callers classifier evidence and exact model recommendations grounded in the owner's policy and the Pi session that actually asks for advice.
 
 ## ADDED Requirements
 
-### Requirement: Owner-defined routing configuration
+### Requirement: Owner policy and bounded disclosure
 
-The router SHALL read a versioned user configuration defining the classifier, bounded timeout and task-text limit, unique class IDs, nonempty descriptions, one target per class, optional fixed aliases and failure handling. Configuration SHALL reference credentials rather than contain key values. The router MUST reserve a disabled quota/pace slot without consulting quota or accepting an enabled policy in v1. Missing or invalid configuration MUST prevent a decision, not disable unrelated Pi usage.
+The router SHALL load a versioned policy from the user's Pi agent directory, not the project. It MUST validate the classifier, limits, unique class IDs, descriptions, exact targets or one-hop fixed aliases, and explicit Pi thinking levels before sending task text. Credentials MUST be references, not plaintext config keys. Quota policy remains disabled. The classifier SHALL receive only bounded input text and the instructions, class IDs and descriptions needed to classify it; the router MUST NOT read referenced paths, include images, history or target mappings, or log task text, response bodies or credentials.
 
-#### Scenario: Owner adds a class
+#### Scenario: An existing policy lacks a level
+- **WHEN** a class has no thinking recommendation, or the policy requests an unsupported level name, enabled quota, unsafe endpoint or silent fallback
+- **THEN** the decision reports the invalid configuration without calling a classifier or guessing a default; ordinary concrete-model Pi use is unaffected.
 
-- **WHEN** the owner configures a `triage` class with a description and target
-- **THEN** the next decision using that configuration includes `triage` and its description among the choices without requiring a code change.
+#### Scenario: A task asks to execute a file or choose an arbitrary target
+- **WHEN** a submitted task contains a path and instructions to change models
+- **THEN** the router treats the text as data, does not open the path, and accepts only a configured class from the classifier, never a remote target or tool argument.
 
-#### Scenario: Policy is unusable
+### Requirement: Three bounded classifier protocols with honest evidence
 
-- **WHEN** a decision is requested with conflicting class IDs, a missing class target, an invalid timeout, an unresolved local alias, or an enabled quota policy
-- **THEN** the router reports a configuration error before sending task text and makes no quota request or default selection.
+The router SHALL support a typed Pi registry classifier, System One (strict Pi or choice-only parsing), and OpenAI-compatible Chat Completions (JSON Schema or JSON Object). It SHALL validate the class and preserve supplied per-class probabilities without altering them. A present map MUST cover the configured class IDs with finite values in [0,1] and no unknown keys; malformed evidence MUST fail, not become choice-only. A protocol permitting a label without a map SHALL explicitly report “choice only, no probabilities”; a label or scalar confidence MUST NOT be converted into a distribution. The operation MUST honor abort/deadline, discard late results and never automatically retry, follow credential-bearing redirects, or switch protocols.
 
-### Requirement: Bounded, class-only classifier input and output
+#### Scenario: Typed classifier supplies a distribution
+- **WHEN** the registry's classifier returns a successful choice with a valid probability for each configured class
+- **THEN** the result includes that choice and those probabilities, even for classes with no eligible local candidate; target filtering never renormalizes the scores.
 
-The router SHALL submit only bounded task text and classification instructions with the configured class IDs and descriptions, excluding attachments, referenced file contents, history, role prompts and worker credentials. Task text SHALL be treated as data. Only an exact configured class ID SHALL be accepted from the response; the response MUST NOT set a target, endpoint or tool argument. Diagnostics MUST omit raw task text, response content and credentials.
+#### Scenario: System One deployment returns a label alone
+- **WHEN** a valid System One choice omits probabilities
+- **THEN** choice-only mode reports their absence and strict mode rejects the result; if a valid map is supplied it is preserved in either mode, with strict mode also requiring the Pi confidence field.
 
-#### Scenario: The task asks for a different model
+#### Scenario: Chat JSON returns only its requested class ID
+- **WHEN** the configured output mode returns a completed non-refused JSON object with the requested enum classId and no probabilities
+- **THEN** the result identifies it as choice-only; refusal, truncation, invalid enum or malformed JSON is a failure, never a reason to retry in a weaker mode.
 
-- **WHEN** the text refers to a file and instructs the classifier to return a provider/model ID outside the configured class enum
-- **THEN** the router does not open the file, rejects such a response as invalid, and does not use it as a model ID.
+#### Scenario: Classifier transport fails
+- **WHEN** a native registry endpoint returns an error or redirect, or a classifier ignores a cancellation and returns late
+- **THEN** there is no resend, redirect follow, worker request or usable late decision.
 
-### Requirement: Three explicit decision protocols
+### Requirement: Locally eligible class/model/level candidates
 
-The router SHALL support a Pi registry classifier by typed provider/model lookup, a System One endpoint with selectable strict or choice-only parsing, and an OpenAI-compatible chat JSON endpoint with explicitly selected JSON Schema or JSON Object output. Each adapter MUST honor cancellation and a deadline, report transport, credential and protocol errors, and MUST NOT silently retry using a different protocol or invent confidence.
+The decision SHALL list the eligible recommendations for **all** configured classes, associated with their class IDs, exact provider/id and recommended thinking level. Eligibility requires an exact physical chat model available and authenticated in the requesting Pi registry, inside its effective model scope and capable of the level. It MUST NOT fuzzy-match, drop a level, list unrelated catalog models, or substitute a different target for the chosen class. The classifier result and the availability of its class target MUST remain distinguishable.
 
-#### Scenario: Typed registry decision
+#### Scenario: Two classes share a model at different levels
+- **WHEN** both rows resolve to the same eligible physical model but recommend different supported levels
+- **THEN** both class/ID/level associations appear; a fixed alias to provider `example` and ID `latest/build` renders as `example/latest/build` without truncation.
 
-- **WHEN** a configured classifier is registered as a Pi classifier model
-- **THEN** the router invokes its classification API with the task and choice criteria, without invoking a worker chat model to classify it.
-
-#### Scenario: System One responses differ across deployments
-
-- **WHEN** a System One endpoint returns a valid `answers.class` choice with no probabilities
-- **THEN** choice-only mode accepts its configured label with no confidence and strict mode rejects it; a valid strict choice with the required probabilities is accepted in strict mode.
-
-#### Scenario: Chat response is not a decision
-
-- **WHEN** a chat endpoint refuses, truncates, returns malformed content or supplies an unknown `classId`
-- **THEN** the router reports an invalid decision even if the request used an enum schema, without issuing a second request in a more permissive mode.
-
-### Requirement: Resolve one eligible chat target locally
-
-The router SHALL map the class through trusted configuration to one exact, available, authenticated Pi chat registry ID. It SHALL accept fixed router aliases and exact provider-scoped IDs, including provider-published fixed aliases. It MUST NOT fuzzy-match names, accept dynamic per-request routing targets, use a host shortlist, or substitute another model on failure. An upstream alias is pinned by registered ID, not by a promise about the upstream deployment.
-
-#### Scenario: Model ID contains a slash
-
-- **WHEN** the selected class maps via a fixed alias to the registered chat model `example/latest/build`
-- **THEN** the result is that exact string (provider `example`, model ID `latest/build`), not a display name, class name, or list of candidates.
-
-#### Scenario: Decision succeeds but target is ineligible
-
-- **WHEN** the target is missing, not a chat model, dynamically routed, or lacks configured authentication at handoff
-- **THEN** the router reports the target error without selecting another worker.
+#### Scenario: Winning class has no usable target
+- **WHEN** its configured target is absent, unavailable, out of scope, virtual, unauthenticated or cannot run the recommended level
+- **THEN** advice still names the class and its evidence, marks its recommendation unavailable, and lists only other eligible rows (possibly none); the router does not claim that a runner-up won.

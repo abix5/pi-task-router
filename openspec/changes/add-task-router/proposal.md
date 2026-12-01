@@ -1,25 +1,25 @@
 ## Why
 
-An orchestrator can pin a child to a model, but today it must translate each assignment into a model ID itself. `pi-task-router` lets the owner describe their task classes and select suitable workers once. The decision belongs before a fresh child’s first request: changing models during a conversation can discard useful context-cache locality and makes it harder to explain which worker did the job.
+A recommendation is useful even when Pi has no child-launch tool. Intercepting one spawner's arguments made the router depend on Herdr without guaranteeing which model a different child registry would use. Resolve advice where it is requested, and make automatic selection an explicit choice of the session doing the work.
 
 ## What Changes
 
-- Add an opt-in, parent-side Herdr launch contract: `model: "auto"` on a fresh standalone `subagent` spawn selects one exact worker ID before launch. Ordinary launches keep their existing semantics.
-- Add `/route <task>` as the only human-facing command. It previews the class and resolved model without starting a worker or switching the current session.
-- Configure task classes, worker targets and classifier credentials by reference. Support typed Pi classifiers, System One endpoints and OpenAI-compatible Chat Completions JSON; no particular provider is required.
-- Surface failures before launch: ask when a UI is available; otherwise block with a reason. No automatic fallback, lifecycle-based routing or quota-based selection.
+- Expose `route_task({task})` and `/route <task>` as two views of one advisory result: the class, the classifier's per-class probabilities or an explicit indication that none were supplied, and eligible owner-configured class/model/thinking combinations in this Pi. Neither entry point takes action.
+- Register `pi-task-router/auto` as a selectable virtual model. In a new session started on that selection, use the first user task to choose a concrete model and thinking level before its first worker request. Keep the concrete selection. Ask an interactive user to pick on failure; fail an unattended run, with a reason, instead of guessing.
+- Keep the owner config, explicit classifier protocols, transport safeguards, session scope and MIT credits. Require a recommended thinking level on each mapping; explain how to update existing policy.
+- **BREAKING (unreleased branch):** remove Herdr prelaunch interception, child detection and launch-pin/collision checks. Bare `auto` in some other tool's arguments is no longer a router instruction.
 
 ## Capabilities
 
 ### New Capabilities
 
-- `task-decision`: Classify task text against owner-defined classes and resolve the selected class to one eligible chat model.
-- `route-entry-points`: Preview a decision on request or apply it at a fresh Herdr launch boundary, never to a running session.
+- `task-decision`: classify bounded task text and report honest evidence alongside locally eligible model and thinking recommendations.
+- `route-entry-points`: offer the same advice to models and humans, and resolve an explicit auto selection once in a new Pi session.
 
 ### Modified Capabilities
 
-None. This is the first change in the repository.
+None. Both capabilities are still unarchived; removing a prototype adapter does not remove a published requirement.
 
 ## Impact
 
-The future implementation adds a public MIT TypeScript extension, configuration documentation and offline tests. It integrates with Pi’s model registry and tool-call hook, and optionally with Herdr; it requires no changes to either host. Only the configured classifier receives the bounded task text. Existing Pi sessions, default models and Herdr settings are not migrated or rewritten.
+Affects this public MIT extension's entry point, shared decision/config types, adapters, examples, tests and packaging guidance. The automatic path requires Pi 1.7.0's virtual-model and session APIs; no spawner integration, credentials for a synthetic provider, new external service or transcript migration is required. This update changes the plan only.
