@@ -30,7 +30,7 @@ export async function routeTask(readPolicy: () => Promise<RouterConfig>, task:st
   let retries = config?.onFailure.maxUserRetries ?? 0;
   while (!signal.aborted) {
     const result:Outcome = config ? await attempt(config, task, registry, signal) : {ok:false,reason:'config',detail};
-    if (signal.aborted) return aborted;
+    if (signal.aborted) return 'adapter' in result ? {...aborted,adapter:result.adapter,classifier:result.classifier,elapsedMs:result.elapsedMs} : aborted;
     if (result.ok || result.reason === 'aborted' || !ask) return result;
     const options = retries > 0 ? ['Retry','Cancel'] : ['Cancel'];
     const timeout = 60_000;

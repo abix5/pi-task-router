@@ -15,8 +15,9 @@ type AutoHost=Setters & {
   on(event:'session_shutdown'|'session_tree'|'agent_end',handler:()=>void):void;
 };
 const isAuto=(ctx:LiveContext)=>ctx.model?.provider==='pi-task-router' && ctx.model.id==='auto';
+export type PreparedPair=Pair & {report?:(failure?:string)=>void};
 export type Commit=(target:Model,level:ThinkingLevel,verify:()=>void)=>Promise<void>;
-export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,signal:AbortSignal,commit:Commit,sameSession:()=>boolean)=>Promise<Pair>,deadlineMs=60_000) {
+export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,signal:AbortSignal,commit:Commit,sameSession:()=>boolean,checkLive:()=>void)=>Promise<PreparedPair>,deadlineMs=60_000) {
   let generation=new AbortController();
   type Submission={session:string;text:string;envelope:unknown[]};
   let pending:Submission|undefined, active:Submission|undefined;
@@ -60,28 +61,41 @@ export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,s
     const task=active;
     active=undefined;
     if(!task || !task.text.trim() || !isAuto(ctx) || task.session!==ctx.sessionManager.getSessionId())throw Error('Auto requires an unambiguous new user request');
-    const signal=AbortSignal.any([AbortSignal.timeout(deadlineMs),generation.signal,...(req.signal?[req.signal]:[])]);
-    signal.throwIfAborted();
+    const expiresAt=performance.now()+deadlineMs, missed=new AbortController();
+    const signal=AbortSignal.any([missed.signal,AbortSignal.timeout(deadlineMs),generation.signal,...(req.signal?[req.signal]:[])]);
+    // The timer wakes pending awaits. The clock authorizes writes: a promise
+    // continuation can run after expiresAt but before the timer gets CPU time.
+    const checkDeadline=()=>{
+      if(!signal.aborted && performance.now()>=expiresAt)missed.abort(new DOMException('routing deadline expired','TimeoutError'));
+      if(signal.reason?.name==='TimeoutError')throw Error('Route blocked: routing deadline expired');
+    };
+    const checkLive=()=>{checkDeadline();signal.throwIfAborted();};
+    checkLive();
     const life=lifetime;
     const sameSession=()=>life===lifetime && ctx.sessionManager.getSessionId()===task.session;
-    const {AgentSession}=await whileLive(signal,()=>import('@earendil-works/pi-coding-agent'));
-    signal.throwIfAborted();
+    const {AgentSession}=await whileLive(signal,()=>import('@earendil-works/pi-coding-agent')).catch(e=>{checkLive();throw e;});
+    checkLive();
     if(deciding || !sameSession() || !isAuto(ctx))throw Error('Auto: selection is no longer available');
-    const lock=guardSelection(AgentSession.prototype,pi,ctx,signal);
+    const lock=guardSelection(AgentSession.prototype,pi,ctx,checkLive);
     deciding=true;
     let attempted=false;
     const commit:Commit=async(target,level,verify)=>{
-      signal.throwIfAborted();attempted=true;
+      checkLive();attempted=true;
       if(!await whileLive(signal,()=>lock.model(target)))throw Error('Auto: model switch rejected');
-      signal.throwIfAborted();verify();lock.level(level);verify();
+      checkLive();verify();checkLive();lock.level(level);verify();
       if(pi.getThinkingLevel()!==level)throw Error('Auto: thinking level did not hold');
     };
     try{
-      const pair=await resolve(task.text,ctx,signal,commit,sameSession);
-      signal.throwIfAborted();return pair;
+      const {model,thinkingLevel,report}=await resolve(task.text,ctx,signal,commit,sameSession,checkLive);
+      try{checkLive();}catch(e){
+        if(sameSession())report?.(signal.reason?.name==='TimeoutError'?'routing deadline expired':'routing cancelled');
+        throw e;
+      }
+      report?.();
+      checkLive();return {model,thinkingLevel};
     }catch(error){
       if(attempted && sameSession())lock.restore();
-      throw error;
+      checkDeadline();throw error;
     }finally{lock.release();deciding=false;}
   }});
 }

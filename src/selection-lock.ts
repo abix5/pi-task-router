@@ -8,14 +8,14 @@ const notice='Choosing model… wait or press Esc';
 type Action=(...args:unknown[])=>unknown;
 type Prototype={readonly thinkingLevel:ThinkingLevel};
 type Session=Record<'setModel'|'setThinkingLevel'|'cycleModel'|'cycleThinkingLevel',Action> & {
-  sessionManager:LiveContext['sessionManager'] & {appendModelChange(provider:string,id:string):string};agent:{state:{model:Model}};
+  sessionManager:LiveContext['sessionManager'] & {appendModelChange(provider:string,id:string):string};agent:{state:{model:Model;thinkingLevel:ThinkingLevel}};
   extensionRunner:{emit(e:{type:'model_select';model:Model;previousModel:Model;source:'set'}):Promise<unknown>};
   settingsManager:Record<'setModelThinkingLevel'|'removeModelThinkingLevel'|'setDefaultThinkingLevel',Action>;
 };
 // A delayed router-originated notification cannot invalidate a later user submission.
 const notifying=new AsyncLocalStorage<LiveContext['sessionManager']>();
 export const ownNotification=(ctx:LiveContext)=>notifying.getStore()===ctx.sessionManager;
-type Permit={model?:Model;level?:ThinkingLevel;step:'enter'|'assign'|'default'|'level'|'spent';rollback:boolean};
+type Permit={model?:Model;level?:ThinkingLevel;step:'enter'|'assign'|'default'|'level'|'assign-level'|'spent';rollback:boolean};
 
 // Pi exposes the session manager, not the owning AgentSession. Its bound
 // getThinkingLevel reads AgentSession.thinkingLevel. Capture only that receiver
@@ -34,7 +34,7 @@ function boundSession(proto:Prototype,pi:Setters,ctx:LiveContext):Session{
 
 // Temporary instance guards, never process-wide action overrides. A one-use
 // permit cannot leak authority to a later model_select observer on our stack.
-export function guardSelection(proto:Prototype,pi:Setters,ctx:LiveContext,signal:AbortSignal){
+export function guardSelection(proto:Prototype,pi:Setters,ctx:LiveContext,checkLive:()=>void){
   const s=boundSession(proto,pi,ctx),owner=new AsyncLocalStorage<Permit>(),undo:(()=>void)[]=[];
   const original=s.agent.state.model,originalLevel=pi.getThinkingLevel();
   const tui=ctx.mode==='tui' && ctx.hasUI;
@@ -50,6 +50,7 @@ export function guardSelection(proto:Prototype,pi:Setters,ctx:LiveContext,signal
     Object.defineProperty(obj,key,{configurable:true,writable:true,value:function(this:unknown,...args:unknown[]){
       const p=owner.getStore();
       if(!p || !allow?.(p,args[0]))return refuse(key==='setModel'||key==='cycleModel');
+      if(!p.rollback)checkLive();
       if(key==='setModel'){
         // Pi 1.7.0 reads `this` again after awaiting auth, before its first
         // mutation. Revoking just this invocation's receiver makes that late
@@ -64,7 +65,7 @@ export function guardSelection(proto:Prototype,pi:Setters,ctx:LiveContext,signal
   const release=()=>{while(undo.length)undo.pop()!();};
   try{
     method(s,'setModel',(p,m)=>{if(p.step!=='enter'||m!==p.model)return false;p.step='assign';return true;});
-    method(s,'setThinkingLevel',(p,l)=>{if(p.step!=='default' && !(p.step==='level' && l===p.level))return false;p.step='spent';return true;});
+    method(s,'setThinkingLevel',(p,l)=>{if(p.step!=='default' && !(p.step==='level' && l===p.level))return false;p.step='assign-level';return true;});
     for(const k of ['cycleModel','cycleThinkingLevel'] as const)method(s,k);
     for(const k of ['setModelThinkingLevel','removeModelThinkingLevel','setDefaultThinkingLevel'] as const)method(s.settingsManager,k);
     // setModel may have entered auth BEFORE acquisition. Refuse it at the
@@ -74,11 +75,19 @@ export function guardSelection(proto:Prototype,pi:Setters,ctx:LiveContext,signal
     let model=state.model;
     Object.defineProperty(state,'model',{configurable:true,enumerable:desc.enumerable,get:()=>model,set(m:Model){
       const p=owner.getStore();if(!p || p.step!=='assign' || p.model!==m)return refuse(true);
-      if(!p.rollback)signal.throwIfAborted();model=m;p.step='default';
+      if(!p.rollback)checkLive();model=m;p.step='default';
     }});
     undo.push(()=>Object.defineProperty(state,'model',{...desc,value:model}));
+    const ld=Object.getOwnPropertyDescriptor(state,'thinkingLevel');
+    if(!ld?.configurable || !ld.writable)throw Error('Auto: unsupported level guard');
+    let thinking=state.thinkingLevel;
+    Object.defineProperty(state,'thinkingLevel',{configurable:true,enumerable:ld.enumerable,get:()=>thinking,set(l:ThinkingLevel){
+      const p=owner.getStore();if(!p || p.step!=='assign-level')return refuse(true);
+      if(!p.rollback)checkLive();thinking=l;p.step='spent';
+    }});
+    undo.push(()=>Object.defineProperty(state,'thinkingLevel',{...ld,value:thinking}));
   }catch(e){release();throw e;}
-  const level=(l:ThinkingLevel)=>owner.run({level:l,step:'level',rollback:false},()=>pi.setThinkingLevel(l));
+  const level=(l:ThinkingLevel,rollback=false)=>owner.run({level:l,step:'level',rollback},()=>pi.setThinkingLevel(l));
   return {release,level,
     model:(m:Model)=>notifying.run(ctx.sessionManager,()=>owner.run({model:m,step:'enter',rollback:false},()=>pi.setModel(m))),
     // Compensation restores *only* the original auto selection; it is not a
@@ -91,7 +100,7 @@ export function guardSelection(proto:Prototype,pi:Setters,ctx:LiveContext,signal
         owner.run({model:original,step:'assign',rollback:true},()=>{s.agent.state.model=original;});
         s.sessionManager.appendModelChange(original.provider,original.id);
       }
-      if(pi.getThinkingLevel()!==originalLevel)level(originalLevel);
+      if(pi.getThinkingLevel()!==originalLevel)level(originalLevel,true);
       if(s.agent.state.model.provider!==original.provider || s.agent.state.model.id!==original.id || pi.getThinkingLevel()!==originalLevel)
         throw Error('Auto: could not restore pre-route pair');
       if(changed)notifying.run(ctx.sessionManager,()=>{

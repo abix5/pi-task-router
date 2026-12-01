@@ -1,7 +1,7 @@
 import {eligibleRows,whileLive,type Candidate} from './decision.ts';
 import type {RouterConfig} from './config.ts';
 import {scopedRegistry,operatorDialog} from './context.ts';
-import type {LiveContext,Pair,Commit} from './auto.ts';
+import type {LiveContext,PreparedPair,Commit} from './auto.ts';
 import {routeTask,type Registry} from './route.ts';
 import type {Report} from './report.ts';
 import {clean} from './display.ts';
@@ -9,14 +9,14 @@ import {clean} from './display.ts';
 class RouteFailure extends Error {}
 
 export function autoResolver(readPolicy:()=>Promise<RouterConfig>,levels:()=>Promise<Registry['supportedLevels']>,present:(ctx:LiveContext,r:Report)=>void,dialogMs=60_000){
-  return async(text:string,ctx:LiveContext,signal:AbortSignal,commit:Commit,sameSession:()=>boolean):Promise<Pair>=>{
+  return async(text:string,ctx:LiveContext,signal:AbortSignal,commit:Commit,sameSession:()=>boolean,checkLive:()=>void):Promise<PreparedPair>=>{
     const registry=scopedRegistry(ctx,await whileLive(signal,levels));
     let policy:RouterConfig|undefined;
     const result=await routeTask(async()=>policy=await readPolicy(),text,registry,signal);
     const candidates=()=>policy ? eligibleRows(policy,registry).candidates : [];
     let choices:Candidate[]|undefined, picked:Candidate|undefined;
     try {
-      signal.throwIfAborted();
+      checkLive();
       let target=result.ok && result.target ? {...result.target,classId:result.classId} : undefined;
       if(!target){
         const reason=result.ok?'winning target unavailable':`classification failed: ${result.reason}`;
@@ -28,8 +28,9 @@ export function autoResolver(readPolicy:()=>Promise<RouterConfig>,levels:()=>Pro
         const deadline=Date.now()+dialogMs;
         const answer=await whileLive(signal,()=>ask(`Auto: ${reason}. Choose a pair or cancel`,[...labels,'Cancel'],{signal,timeout:dialogMs}),deadline).catch(()=>undefined);
         target=answer===undefined?undefined:choices[labels.indexOf(answer)];
+        checkLive();
         if(!target || Date.now()>=deadline)throw new RouteFailure(`${reason}; choice cancelled or expired`);
-        signal.throwIfAborted();picked=target;
+        picked=target;
       }
       const live=()=>candidates().some(c=>c.classId===target.classId && c.model===target.model && c.thinking===target.thinking);
       const sep=target.model.indexOf('/'),physical=registry.find(target.model.slice(0,sep),target.model.slice(sep+1));
@@ -38,8 +39,10 @@ export function autoResolver(readPolicy:()=>Promise<RouterConfig>,levels:()=>Pro
         const matches=()=>ctx.model?.provider===physical.provider && ctx.model?.id===physical.id;
         if(!matches() || !live())throw new RouteFailure('model switch did not hold');
       });
-      present(ctx,{...result,mode:'auto',status:picked?'picked':'applied',...(picked?{picked,choices}:{})});
-      return {model:physical,thinkingLevel:target.thinking};
+      const success:Report={...result,mode:'auto',status:picked?'picked':'applied',...(picked?{picked,choices}:{})};
+      // Publish only at the final checked handoff, not in this earlier microtask.
+      return {model:physical,thinkingLevel:target.thinking,report:failure=>present(ctx,failure
+        ? {...result,mode:'auto',status:'failed',failure,choices} : success)};
     } catch (e) {
       const message=signal.aborted && signal.reason?.name==='TimeoutError' ? 'routing deadline expired' : e instanceof RouteFailure ? e.message : 'routing cancelled or could not complete';
       if(sameSession())present(ctx,{...result,mode:'auto',status:'failed',failure:message,choices});
