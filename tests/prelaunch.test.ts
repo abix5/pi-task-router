@@ -11,16 +11,15 @@ import { parseConfig } from '../src/config.ts';
 const policy = parseConfig({version:1,classifier:{protocol:'pi-registry',ref:'example/decider',timeoutMs:1000,maxTaskChars:40},
   classes:['build','review'].map(id => ({id,description:id,target:`example/latest/${id}`})),onFailure:{interactive:'ask',unattended:'block',maxUserRetries:1}});
 const fresh = () => ({name:'worker',task:'build',fork:false,model:'auto'});
-function setup(t:TestContext, child=false) {
+function setup(t:TestContext, env:Record<string,string>={}) {
   const dir = mkdtempSync(join(tmpdir(),'prelaunch-'));t.after(() => rmSync(dir,{recursive:true,force:true}));
   const root = join(dir,'node_modules','pi-herdr-agents');mkdirSync(root,{recursive:true});
   writeFileSync(join(root,'package.json'),JSON.stringify({name:'pi-herdr-agents',version:'3.12.1'}));
   const tools = [{name:'subagent',sourceInfo:{path:join(root,'pi-extension/subagents/index.ts')}}];
   let hook:ToolHook|undefined, shutdown = () => {}, loads=0, commands=0;
-  const old = process.env.PI_HERDR_AGENTS_SESSION;
-  if(child) process.env.PI_HERDR_AGENTS_SESSION='child';else delete process.env.PI_HERDR_AGENTS_SESSION;
+  Object.assign(process.env,env);
   try { taskRouter({getAllTools:() => tools,on(...[event,h]) {if(event==='tool_call') hook=h;else shutdown=h;},registerCommand(){commands++;}},async () => {loads++;return policy;}); }
-  finally {if(old===undefined) delete process.env.PI_HERDR_AGENTS_SESSION;else process.env.PI_HERDR_AGENTS_SESSION=old;}
+  finally {for(const key of Object.keys(env)) delete process.env[key];}
   const decisions:string[]=[];
   const ctx = {hasUI:false,ui:{select:async (_title:string,_options:string[],_opts:{signal:AbortSignal}):Promise<string|undefined> => undefined,notify(){}},
     modelRegistry:{...fakeRegistry(policy.classes.map(c => ({provider:'example',id:`latest/${c.id}`,api:'mock',authenticated:true}))),findOfType:()=>({}),
@@ -53,8 +52,17 @@ test('registered origin distinguishes unrelated subagent from an unsupported Her
   assert.equal((await h.call('subagent',fresh()))?.block,true);
   h.tools[0]!.sourceInfo.path='/extensions/unrelated.ts';assert.equal(await h.call('subagent',fresh()),undefined);assert.equal(h.loads(),0);
 });
-test('a marked child registers neither preview nor decision hook',async t=>{
-  const h=setup(t,true);assert.equal(h.commands,0);assert.equal(h.hook,undefined);await h.call('subagent',fresh());assert.equal(h.loads(),0);
+// Host metadata sampled from Maestro's fresh/persistent and resume launch builders.
+for (const [marker,value] of Object.entries({
+  PI_HERDR_AGENTS_SESSION:'session', PI_SUBAGENT_SESSION:'session', PI_SUBAGENT_ID:'id',
+  PI_SUBAGENT_NAME:'role', PI_SUBAGENT_AGENT:'agent', PI_SUBAGENT_ACTIVITY_FILE:'activity',
+  PI_SUBAGENT_PROCESS_FILE:'process', PI_SUBAGENT_SURFACE:'surface', PI_SUBAGENT_PERSISTENT:'1',
+  PI_SUBAGENT_GENERATION_ID:'generation', PI_SUBAGENT_TASK_ID:'task', PI_SUBAGENT_DEPTH:'1',
+})) test(`${marker} alone disables preview and prelaunch`,t=>{
+  const h=setup(t,{[marker]:value});assert.equal(h.commands,0);assert.equal(h.hook,undefined);assert.equal(h.loads(),0);
+});
+test('parent delegation depth zero is not a child identity',t=>{
+  const h=setup(t,{PI_SUBAGENT_DEPTH:'0'});assert.equal(h.commands,1);assert.ok(h.hook);
 });
 
 function latch() {let open!:()=>void;const wait=new Promise<void>(r=>{open=r;});return {open,wait};}
