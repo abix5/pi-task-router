@@ -14,7 +14,7 @@ function setup(child = false, config = policy) {
   const commands = new Map<string, RouteCommand>();
   const notices: string[] = [];
   let loads = 0; let shutdown!: () => void;
-  const ctx = {model:{provider:'example',id:'parent'}, hasUI:true, ui:{select:async (_title:string,_options:string[],_opts:{signal:AbortSignal}):Promise<string|undefined> => undefined,notify:(text:string) => { notices.push(text); }},
+  const ctx = {mode:"tui",model:{provider:'example',id:'parent'}, hasUI:true, ui:{select:async (_title:string,_options:string[],_opts:{signal:AbortSignal}):Promise<string|undefined> => undefined,notify:(text:string) => { notices.push(text); }},
     modelRegistry:{...fakeRegistry([{provider:'example',id:'latest/review',api:'mock',authenticated:true}]),
       findOfType:() => ({}), classify:async (_model:unknown, input:{state:{task:string};questions:{class:{criteria:Record<string,string>}}}, opts:{signal:AbortSignal}) => {
         const choice = await h.at('existing-parent','preview').classifier({task:input.state.task,criteria:input.questions.class.criteria},opts.signal);

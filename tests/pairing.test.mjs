@@ -1,6 +1,6 @@
 import {spawnSync} from "node:child_process";
 import assert from 'node:assert/strict';
-import {readdirSync,readFileSync} from 'node:fs';
+import {readdirSync,readFileSync,unlinkSync} from 'node:fs';
 import {join} from 'node:path';
 import {test} from 'node:test';
 import {harness} from '../fixtures/acceptance/harness.mjs';
@@ -37,4 +37,11 @@ test('parent scope blocks preview and launch before the Herdr handler',t=>{
   const preview=spawnSync(process.execPath,cmd.args,cmd.options);assert.match(preview.stderr,/Route blocked: ineligible-target/);
   h.run([...scope,'-p',auto],{host:h.herdr()});
   assert.match(h.events().find(e=>e.kind==='reply').text,/ineligible-target/);assert.equal(h.events().some(e=>e.kind==='host'),false);
+});
+test('RPC with no dialog responder returns the blocked tool result without asking',async t=>{
+  const h=harness(t);unlinkSync(join(h.agent,'task-router.json'));
+  const parent=rpc(t,h,[],{host:h.herdr()});await parent.send('prompt',{message:auto});
+  const first=await until(()=>parent.events.find(e=>e.type==='agent_end'||(e.type==='extension_ui_request'&&e.method==='select')),'block or unexpected dialog');
+  assert.equal(first.type,'agent_end');assert.match(h.events().find(e=>e.kind==='reply').text,/Route blocked: config/);
+  assert.equal(h.events().some(e=>e.kind==='host'),false);
 });

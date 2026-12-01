@@ -1,7 +1,7 @@
 import { loadConfig, type RouterConfig } from './src/config.ts';
 import { blocked, routeTask } from './src/route.ts';
 
-import { prelaunchHook, scopedRegistry, type RouterContext, type ToolCatalog, type ToolHook } from './src/prelaunch.ts';
+import { operatorDialog, prelaunchHook, scopedRegistry, type RouterContext, type ToolCatalog, type ToolHook } from './src/prelaunch.ts';
 
 export type RouteCommand = {description:string; handler(task:string, ctx:RouterContext): Promise<void>};
 type Commands = ToolCatalog & {
@@ -39,12 +39,12 @@ export default function taskRouter(pi: Commands, readPolicy: () => Promise<Route
       if (!task.trim()) { show('Usage: /route <task>'); return; }
       const lifetime = session.signal;
       const signal = ctx.signal ? AbortSignal.any([ctx.signal, lifetime]) : lifetime;
-      const ask = ctx.hasUI ? ctx.ui.select.bind(ctx.ui) : undefined;
+      const ask = operatorDialog(ctx);
       const decision = await routeTask(readPolicy, task, scopedRegistry(ctx), signal, ask);
       if (lifetime.aborted) return; // never render into a replaced session
       const result = signal.aborted ? {ok:false, reason:'aborted'} as const : decision;
       if (result.ok) show(`Preview: ${result.classId} → ${result.target}`);
-      else if (!ctx.hasUI) throw new Error(blocked(result)); // Pi emits a command error
+      else if (!ask) throw new Error(blocked(result)); // Pi emits a command error
       else show(blocked(result), 'error');
     },
   });

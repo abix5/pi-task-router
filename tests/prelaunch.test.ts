@@ -21,7 +21,7 @@ function setup(t:TestContext, env:Record<string,string>={}) {
   try { taskRouter({getAllTools:() => tools,on(...[event,h]) {if(event==='tool_call') hook=h;else shutdown=h;},registerCommand(){commands++;}},async () => {loads++;return policy;}); }
   finally {for(const key of Object.keys(env)) delete process.env[key];}
   const decisions:string[]=[];
-  const ctx = {hasUI:false,ui:{select:async (_title:string,_options:string[],_opts:{signal:AbortSignal}):Promise<string|undefined> => undefined,notify(){}},
+  const ctx = {mode:"tui",hasUI:false,ui:{select:async (_title:string,_options:string[],_opts:{signal:AbortSignal}):Promise<string|undefined> => undefined,notify(){}},
     modelRegistry:{...fakeRegistry(policy.classes.map(c => ({provider:'example',id:`latest/${c.id}`,api:'mock',authenticated:true}))),findOfType:()=>({}),
       classify:async (_:unknown,input:{state:{task:string}}) => {decisions.push(input.state.task);return {stopReason:'stop',answers:{class:{type:'choice',choice:input.state.task}}};}}};
   return {tools,root,hook,ctx,decisions,shutdown:()=>shutdown(),commands,loads:()=>loads,
@@ -108,7 +108,7 @@ test('invalid headless classifier result blocks the host without exposing the as
   assert.equal(r?.block,true);assert.match(r.reason,/invalid-result/);assert.doesNotMatch(r.reason,/private/);assert.deepEqual(parent.launches,[]);assert.equal(input.model,'auto');
 });
 test('scope narrowing between decision and handoff vetoes launch',async t=>{
-  const h=setup(t),parent=host(h);let reads=0;
+  const h=setup(t);let reads=0;
   Object.defineProperty(h.ctx,'scopedModels',{get:()=>[{model:{provider:'example',id:++reads===1?'latest/build':'parent'}}]});
   const input=fresh();const r=await h.hook!({toolName:'subagent',input},h.ctx);assert.match(r?.reason??'',/ineligible-target/);assert.equal(input.model,'auto');
 });

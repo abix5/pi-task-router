@@ -13,7 +13,7 @@ function attempt(config: RouterConfig, task: string, registry: Registry, signal:
   return decide(config, task, classify, registry, signal);
 }
 
-type Ask = (message:string, options:string[], opts:{signal:AbortSignal}) => Promise<string | undefined>;
+type Ask = (message:string, options:string[], opts:{signal:AbortSignal;timeout:number}) => Promise<string | undefined>;
 export type Outcome = Decision | {ok:false; reason:'config'|'aborted'};
 export function blocked(result: Extract<Outcome,{ok:false}>) {
   const details = 'adapter' in result ? ` (${[result.adapter, `${result.elapsedMs}ms`, result.classId, result.target].filter(Boolean).join(', ')})` : '';
@@ -36,7 +36,10 @@ export async function routeTask(readPolicy: () => Promise<RouterConfig>, task:st
     if (config && result.ok && handoff) result = handoff(config, result);
     if (result.ok || result.reason === 'aborted' || !ask) return result;
     const options = retries > 0 ? ['Retry','Cancel'] : ['Cancel'];
-    const choice = await whileLive(signal, () => ask(blocked(result), options, {signal})).catch(() => undefined);
+    const timeout = 60_000;
+    const deadline = Date.now() + timeout;
+    const choice = await whileLive(signal, () => ask(blocked(result), options, {signal,timeout}), deadline).catch(() => undefined);
+    if (Date.now() >= deadline && !signal.aborted) return result;
     if (signal.aborted) return aborted;
     if (choice !== 'Retry' || retries === 0) return result;
     retries--;

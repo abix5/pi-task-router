@@ -5,10 +5,14 @@ import { resolveTarget } from './decision.ts';
 import { blocked, routeTask, type Registry } from './route.ts';
 
 export type RouterContext = {
-  hasUI: boolean; ui: {notify(message:string, type?:'info'|'error'):void;
-    select(message:string, options:string[], opts:{signal:AbortSignal}):Promise<string|undefined>};
+  mode?:string; hasUI: boolean; ui: {notify(message:string, type?:'info'|'error'):void;
+    select(message:string, options:string[], opts:{signal:AbortSignal;timeout:number}):Promise<string|undefined>};
   modelRegistry: Registry; scopedModels?:readonly {model:{provider:string;id:string}}[]; signal?: AbortSignal;
 };
+// Pi RPC exposes ui.select even if the client never handles dialogs.
+export function operatorDialog(ctx:RouterContext) {
+  return ctx.mode==='tui' && ctx.hasUI && typeof ctx.ui?.select==='function' ? ctx.ui.select.bind(ctx.ui) : undefined;
+}
 // Match Herdr's effective scope: nonempty local scope intersected with
 // the inherited exact allowlist (malformed inheritance admits no targets).
 export function scopedRegistry(ctx:RouterContext):Registry {
@@ -76,7 +80,7 @@ export function prelaunchHook(pi:ToolCatalog, readPolicy:()=>Promise<RouterConfi
     try {
       const registry=scopedRegistry(ctx);
       const result=await routeTask(readPolicy,task,registry,signal,
-        ctx.hasUI ? ctx.ui.select.bind(ctx.ui) : undefined, (config,decision) => {
+        operatorDialog(ctx), (config,decision) => {
           if (event.input!==input || input.task!==task || prelaunchGate(pi,event)!=='eligible') return {ok:false,reason:'aborted'};
           const checked=resolveTarget(config,decision.classId,registry);
           if (!checked.ok) return {...decision,...checked};

@@ -65,3 +65,12 @@ for (const reason of ['timeout','aborted'] as const) test(`an adapter ignoring $
   const r = await pending; assert.ok(!r.ok); assert.equal(r.reason,reason);
   late.resolve('review'); await new Promise(resolve => setImmediate(resolve)); assert.deepEqual(targets.lookups,[]);
 });
+test('a silent dialog with explicit deadline returns the original failure',async t=>{
+  t.mock.timers.enable({apis:['setTimeout','Date']});
+  const started=deferred<number>();let calls=0;
+  const pending=routeTask(async()=>policy(),'task',registry(async()=>{calls++;return {stopReason:'stop'};}),live(),async (_msg,_opts,ui)=>{
+    started.resolve(Number((ui as {timeout?:number}).timeout));return new Promise(()=>{});
+  });
+  const ms=await started.promise;assert.ok(ms>0&&ms<=60000);t.mock.timers.tick(ms+1);
+  assert.equal((await pending as {reason:string}).reason,'invalid-result');assert.equal(calls,1);
+});

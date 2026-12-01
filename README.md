@@ -16,7 +16,8 @@ a task prints usage and sends nothing.
 If the decision fails, Pi shows the reason. Choose **Retry** to send the same
 assignment again under the same settings, or **Cancel** to leave it unsent.
 Dismissal also cancels. Once the configured retry budget is spent, only
-**Cancel** is offered. Without a dialog-capable UI, failure reports a reason
+**Cancel** is offered. Only an interactive Pi TUI can ask; after 60 seconds no answer means cancel.
+RPC (even with UI methods), print, JSON and unknown modes report a reason
 without retrying. No path silently picks another worker.
 
 ## Opt in a parent launch
