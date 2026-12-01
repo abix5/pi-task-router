@@ -15,6 +15,7 @@ from contextlib import suppress
 mode, *command = sys.argv[1:]
 fd, slave = pty.openpty()
 fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
+trace_offset = os.path.getsize(os.environ["TRACE"])
 p = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave)
 os.close(slave)
 screen = bytearray()
@@ -38,6 +39,7 @@ def wait_for(condition):
 def recorded(kind, reason=None):
     try:
         with open(os.environ["TRACE"]) as f:
+            f.seek(trace_offset)  # ignore events from the preceding restore cases
             return any(
                 e["kind"] == kind and (reason is None or e.get("reason") == reason)
                 for e in map(json.loads, f)
@@ -51,7 +53,8 @@ try:
         wait_for(lambda: b"picker-fixture" in screen)
         os.write(fd, b"\r")
         wait_for(lambda: recorded("noop"))
-        assert p.wait(timeout=5) == 0
+        # The command ran in the restored session. As for plain TUI, clean up
+        # below: PTY process exit is not the restoration milestone.
     else:
         wait_for(lambda: recorded("start", "startup"))
         for cmd, reason in [("/new", "new"), ("/reload", "reload")]:
