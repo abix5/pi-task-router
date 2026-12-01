@@ -11,9 +11,9 @@ export async function until(fn, label, timeout=10000) {
 export function rpc(t,h,args=[],opts={}) {
   const spec=h.cliArgs(['--mode','rpc',...args],opts);
   const child=spawn(process.execPath,spec.args,spec.options);
-  const events=[]; let errors='',seq=0;
+  const events=[],invalidStdout=[]; let errors='',seq=0;
   child.stderr.on('data',s=>{errors+=s});
-  createInterface({input:child.stdout}).on('line',line=>{try {events.push(JSON.parse(line))}catch{errors+=line+'\n'}});
+  createInterface({input:child.stdout}).on('line',line=>{try {events.push(JSON.parse(line))}catch{invalidStdout.push(line)}});
   const closed=new Promise(resolve=>child.once('exit',resolve));
   async function close(){if(child.exitCode===null && !child.signalCode)child.kill(); await closed;}
   t.after(close);
@@ -24,5 +24,5 @@ export function rpc(t,h,args=[],opts={}) {
     assert.ok(r.success,JSON.stringify(r));return r.data;
   }
   async function prompt(message){const start=events.length;await send('prompt',{message});return until(()=>events.slice(start).find(e=>e.type==='agent_end'),'agent_end');}
-  return {send,prompt,close,events};
+  return {send,prompt,close,events,invalidStdout,stderr:()=>errors};
 }

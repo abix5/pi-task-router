@@ -2,10 +2,11 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { fakeRegistry, offlineHarness } from '../fixtures/offline.ts';
 import { parseConfig } from '../src/config.ts';
-import taskRouter from '../index.ts';
+import {registerRouter as taskRouter} from '../index.ts';
 import type { Report } from '../src/report.ts';
 import type { RouteCommand, RouteTool } from '../index.ts';
 
+const layout={visibleWidth:()=>0,wrapTextWithAnsi:()=>[]}; // renderer tested against Pi's real TUI separately
 const policy = parseConfig({version:1, classifier:{protocol:'pi-registry',ref:'example/decider',timeoutMs:1000,maxTaskChars:40},
   classes:[{id:'review',description:'review a change',thinking:'off',target:'example/latest/review'}],
   onFailure:{interactive:'ask',unattended:'block',maxUserRetries:1}});
@@ -15,7 +16,7 @@ function setup(child = false, config = policy) {
   const commands = new Map<string, RouteCommand>();
   const notices: string[] = [];
   const reports:Report[]=[]; let tool!:RouteTool;
-  const surfaces={registerTool:(v:RouteTool)=>{tool=v;},appendEntry:(_:string,r:Report)=>reports.push(r)};
+  const surfaces={registerEntryRenderer(){},registerTool:(v:RouteTool)=>{tool=v;},appendEntry:(_:string,r:Report)=>reports.push(r)};
   let loads = 0; let shutdown!: () => void;
   const ctx = {mode:"tui",model:{provider:'example',id:'parent'}, hasUI:true, ui:{select:async (_title:string,_options:string[],_opts:{signal:AbortSignal}):Promise<string|undefined> => undefined,notify:(text:string) => { notices.push(text); }},
     modelRegistry:{...fakeRegistry([{provider:'example',id:'latest/review',api:'mock',authenticated:true}]),
@@ -25,7 +26,7 @@ function setup(child = false, config = policy) {
       }}};
   const previous = process.env.PI_HERDR_AGENTS_SESSION;
   if (child) process.env.PI_HERDR_AGENTS_SESSION = 'child'; else delete process.env.PI_HERDR_AGENTS_SESSION;
-  try { taskRouter({...h.pi, ...surfaces, on(...[event,handler]) {if (event === 'session_shutdown') shutdown = handler;}, registerCommand:(name:string,cmd:RouteCommand) => commands.set(name,cmd)}, async () => { loads++; return config; },async()=>()=>['off']); }
+  try { taskRouter({...h.pi, ...surfaces, on(...[event,handler]) {if (event === 'session_shutdown') shutdown = handler;}, registerCommand:(name:string,cmd:RouteCommand) => commands.set(name,cmd)}, async () => { loads++; return config; },async()=>()=>['off'],layout); }
   finally { if (previous === undefined) delete process.env.PI_HERDR_AGENTS_SESSION; else process.env.PI_HERDR_AGENTS_SESSION = previous; }
   return {h,commands,tool,reports,ctx,notices,shutdown:() => shutdown(),loads:() => loads};
 }
@@ -99,7 +100,7 @@ test('legacy or invalid thinking reports the offending row before classification
     const {ctx,h}=setup();
     const row={...policy.classes[0],id:'second',thinking:value};
     let cmd!:RouteCommand;
-    taskRouter({on(){},registerTool(){},appendEntry(){},registerCommand:(_,command)=>{cmd=command;}},async()=>parseConfig({...policy,classes:[policy.classes[0],row]}),async()=>()=>['off']);
+    taskRouter({on(){},registerEntryRenderer(){},registerTool(){},appendEntry(){},registerCommand:(_,command)=>{cmd=command;}},async()=>parseConfig({...policy,classes:[policy.classes[0],row]}),async()=>()=>['off'],layout);
     await assert.rejects(cmd.handler('private task',{...ctx,hasUI:false}),/classes\[1\]\.thinking/);
     assert.deepEqual(h.events,[]);
   }

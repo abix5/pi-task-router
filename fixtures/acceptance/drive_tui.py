@@ -14,7 +14,7 @@ from contextlib import suppress
 
 mode, *command = sys.argv[1:]
 fd, slave = pty.openpty()
-fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 120, 0, 0))
+fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 80 if mode in ("preview-card", "saved-card", "tool-card") else 120, 0, 0))
 trace_offset = os.path.getsize(os.environ["TRACE"])
 p = subprocess.Popen(command, stdin=slave, stdout=slave, stderr=slave)
 os.close(slave)
@@ -55,6 +55,15 @@ try:
         wait_for(lambda: recorded("noop"))
         # The command ran in the restored session. As for plain TUI, clean up
         # below: PTY process exit is not the restoration milestone.
+    elif mode in ("preview-card", "saved-card", "tool-card"):
+        wait_for(lambda: recorded("start", "startup"))
+        if mode == "preview-card":
+            os.write(fd, b"/route inspect this change\r")
+        elif mode == "tool-card":
+            os.write(fd, b'CALL {"name":"route_task","arguments":{"task":"inspect"}}\r')
+        title = "Advice" if mode == "tool-card" else "Preview"
+        wait_for(lambda: (title + " · recommended").encode() in screen)
+        wait_for(lambda: b"Source  decider" in screen)
     else:
         wait_for(lambda: recorded("start", "startup"))
         for cmd, reason in [("/new", "new"), ("/reload", "reload")]:

@@ -41,6 +41,21 @@ advice never sends the task to a worker. For example:
 | Review wins but its model or level is unavailable | The class and evidence remain; `selectedClassEligible` is false, `target` is null, and `unavailableReason` explains why. Other eligible rows are not substitutions. |
 | Invalid policy before classification | `status: "failed"`, `reason: "config"`; no winning class, why, or fabricated classifier latency. |
 
+### Where reports appear
+
+In the interactive session `/route` adds one saved **Preview** card below the
+conversation. Reopening the session redraws it without classifying again or
+feeding it to the model. The tool shows an **Advice** card inside its normal
+result instead. Both fit 80 terminal columns and wrap to narrower windows.
+Bars and numeric percentages appear only for reported probabilities; a label
+alone reads “choice only, no probabilities”. **Source** identifies the classifier,
+adapter and elapsed classifier time, not time spent choosing a response.
+
+Print, JSON and RPC emit one single-line summary on **stderr** per decision.
+For example (shortened): `Preview: review → example/latest/review · high | review=0.8, build=0.2 | … | decider · system-one · 42 ms`.
+Control characters are removed for display; long fields and lists may be
+abbreviated on stderr. Tool data remains complete on its normal channel.
+
 ## Owner configuration
 
 Start with [`examples/task-router.json`](examples/task-router.json). Copy it to

@@ -6,3 +6,8 @@ declare module '@earendil-works/pi-coding-agent' {
 declare module '@earendil-works/pi-ai' {
   export function getSupportedThinkingLevels(model:import('./decision.ts').Model): readonly string[];
 }
+
+declare module '@earendil-works/pi-tui' {
+  export function visibleWidth(s:string):number;
+  export function wrapTextWithAnsi(s:string,width:number):string[];
+}

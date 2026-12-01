@@ -8,7 +8,7 @@ export default function fakeProvider(pi) {
     baseUrl:'https://chat.invalid', apiKey:'offline-fixture', api:'offline-chat',
     models:['parent','build',...(process.env.CASE_TWIN ? ['latest/Review'] : []),'latest/review'].map(id => ({id,name:id,reasoning:id==='latest/review',input:['text'],cost,contextWindow:32000,maxTokens:1000})),
     streamSimple(model, ctx) {
-      record('chat', {model:model.id});
+      record('chat', {model:model.id,reportInContext:JSON.stringify(ctx.messages).includes('Evaluate an existing change for defects')});
       const last = ctx.messages.at(-1);
       if(last.role === "toolResult") record("reply", {text:last.content[0]?.text});
       const text = typeof last.content === 'string' ? last.content : last.content.map(c=>c.text).join('');

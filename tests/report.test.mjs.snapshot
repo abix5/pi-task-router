@@ -1,0 +1,82 @@
+exports[`card: choice 1`] = `
+┌──────────────────────────────────────────┐
+│ Preview · recommended                    │
+│ Target  example/latest/reviewer · high   │
+│ Class   review                           │
+│ choice only, no probabilities            │
+│ Why     Check a change for defects       │
+│ Eligible:                                │
+│   review: example/latest/reviewer · high │
+│   build: example/build · off             │
+│ Source  decider · system-one · 42 ms     │
+└──────────────────────────────────────────┘
+`;
+
+exports[`card: failure 1`] = `
+┌──────────────────────┐
+│ Advice · failed      │
+│ Reason  config       │
+│ Evidence unavailable │
+│ Source  unavailable  │
+└──────────────────────┘
+`;
+
+exports[`card: scored 1`] = `
+┌──────────────────────────────────────────┐
+│ Preview · recommended                    │
+│ Target  example/latest/reviewer · high   │
+│ Class   review                           │
+│ review  ████████░░  80%                  │
+│ build  ██░░░░░░░░  20%                   │
+│ Why     Check a change for defects       │
+│ Eligible:                                │
+│   review: example/latest/reviewer · high │
+│   build: example/build · off             │
+│ Source  decider · system-one · 42 ms     │
+└──────────────────────────────────────────┘
+`;
+
+exports[`card: unavailable 1`] = `
+┌──────────────────────────────────────┐
+│ Preview · unavailable                │
+│ Target  unavailable (auth)           │
+│ Class   review                       │
+│ review  ████████░░  80%              │
+│ build  ██░░░░░░░░  20%               │
+│ Why     Check a change for defects   │
+│ Eligible:                            │
+│   none                               │
+│ Source  decider · system-one · 42 ms │
+└──────────────────────────────────────┘
+`;
+
+exports[`terminal cells, wrapping and controls 1`] = `
+┌──────────────────────┐
+│ Preview ·            │
+│ recommended          │
+│ Target  wide/模模模  │
+│ 模模模模模模模模模模 │
+│ 模模模模模模模模模模 │
+│ 模模模模模模模模模模 │
+│ 模模模模模模模模模模 │
+│ 終 · high            │
+│ Class   review       │
+│ review  ████████░░   │
+│ 80%                  │
+│ build  ██░░░░░░░░    │
+│ 20%                  │
+│ Why     line red     │
+│ spoof 界界界界界界界 │
+│ 界界界界界界界界界界 │
+│ 界界界界界界界界界界 │
+│ 界界界末             │
+│ Eligible:            │
+│   review:            │
+│ example/latest/revie │
+│ wer · high           │
+│   build:             │
+│ example/build · off  │
+│ Source  decider ·    │
+│ system-one · 42 ms   │
+└──────────────────────┘
+`;
