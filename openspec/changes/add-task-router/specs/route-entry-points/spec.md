@@ -1,6 +1,6 @@
 ## Purpose
 
-Make routing available without a particular spawner and switch a new session only when it starts with the router's auto model selected.
+Make routing available without a particular spawner and switch the current session on its next user request whenever the router's auto model is selected.
 
 ## ADDED Requirements
 
@@ -16,29 +16,45 @@ The router SHALL expose `route_task` with task text as its sole argument and `/r
 - **WHEN** the operator invokes `/route` with the same task, policy, fixture response and registry
 - **THEN** the display conveys the same decision as the tool, including absent probabilities or an empty list; an empty argument shows usage and makes no classifier request.
 
-### Requirement: One-time auto selection at the first worker request
+### Requirement: Auto selects once per user request made with auto current
 
-The extension SHALL register the selectable ID `pi-task-router/auto`. Only a new session started with that selection MAY classify its first user task automatically. Before its first worker request the router SHALL select both the exact physical model and the supported thinking level for the winning eligible class, and use that same pair for the request. The auto entry itself MUST never be sent to a provider. Subsequent turns, retries, tool continuations and background work MUST NOT trigger classification or silently select alternatives.
+The extension SHALL register `pi-task-router/auto` as a selectable model. Whenever that exact ID is current, whether from CLI, `/model`, or restoration, the next user message SHALL trigger one decision before its worker request. It SHALL go to the resolved concrete model with its recommended thinking, and the session SHALL retain that pair until explicitly changed. No provider SHALL receive the auto ID. A concrete selection MUST NOT trigger classification or switching; merely selecting auto, restoring it or viewing history is not a request.
 
-#### Scenario: Fresh CLI or spawner launch
-- **WHEN** a user or an arbitrary spawner starts `pi --model pi-task-router/auto "review the diff"` with an eligible winning row
-- **THEN** one classification precedes one worker request to that row's exact ID with its level; the next turn shows the concrete selection and makes no second classification.
+#### Scenario: Launch with auto
+- **WHEN** a caller starts `pi --model pi-task-router/auto "review the diff"` and the winning pair is eligible
+- **THEN** one classification precedes delivery of that same message to the exact physical target at its recommended level, with no second submission.
 
-#### Scenario: Ordinary pinned session or non-user work
-- **WHEN** a session starts on any concrete model, or a summary, extension message, reload or continuation occurs without a fresh auto task
-- **THEN** the router does not classify or switch automatically; if an unresolved sentinel is asked to serve such a request it fails rather than dispatching.
+#### Scenario: Reselect auto mid-conversation
+- **WHEN** a user picks auto via `/model` after several turns and types a new message
+- **THEN** only that message is classified, it goes to the verified concrete pair, and later turns stay concrete without classification; choosing auto again repeats this cycle on the next user message.
 
-### Requirement: Respect session history and user selection
+#### Scenario: User changes their mind before sending
+- **WHEN** the user selects auto and then another concrete model before sending a task
+- **THEN** no automatic decision or report is produced, and the message uses that concrete selection.
 
-A successful auto switch SHALL be session-local and survive normal continue, resume and fork on branches containing the switch. Global defaults MUST NOT change. Restoring a session or selecting auto mid-conversation MUST NOT authorize classification. If an existing branch has auto selected again, the router MUST refuse to route it and explain how to select a concrete model or start a fresh auto session.
+#### Scenario: No new user input is available
+- **WHEN** auto is selected but a retry, tool continuation or other internal request has no new user message
+- **THEN** the router does not classify old text, guess a target or dispatch auto; it fails the unresolved request with a reason and remains eligible for the next user message if auto is still current.
 
-#### Scenario: Continue or fork after the first response
-- **WHEN** a saved routed branch is continued, resumed, or forked after the switch with its model still available and without a new explicit model override
-- **THEN** the session uses its recorded concrete selection and level without a classifier call; an explicit concrete override is left alone.
+### Requirement: Respect the current selection on restore
 
-#### Scenario: Old session returns with auto selected
-- **WHEN** a restored branch predates the switch, is reopened with an explicit auto override, or contains an earlier failed auto attempt
-- **THEN** the router does not treat the next prompt as a new assignment, and no worker receives a request through auto.
+Continue, resume and fork SHALL use Pi's current selection, not a separate “already routed” or fresh-session flag. A saved available concrete pair SHALL remain selected on a normal reopen, with no router activity. If auto is current on a reopened branch, the next user message SHALL trigger the same decision as manual selection. The automatic switch MUST NOT write global defaults.
+
+#### Scenario: Concrete versus auto at reopen
+- **WHEN** one saved branch reopens on its concrete selection and another reopens on auto, without new input
+- **THEN** neither classifies on load; sending a new task classifies only on the auto branch and saves the resulting concrete pair there.
+
+### Requirement: Visible classifier report
+
+After every auto decision or `/route` preview the router SHALL present one report of its outcome. In the interactive session window it SHALL fit 80 terminal columns, show the target as `provider/id · thinking`, render labeled per-class probability bars with numeric values when supplied (otherwise “choice only, no probabilities”), and show why, classifier/adapter and measured latency. Preview MUST NOT imply a switch. Every eligible candidate shown MUST include its level. The `route_task` response SHALL expose the same data in structured form for the caller. In no-UI print, JSON or RPC the router SHALL emit one concise single-line report on stderr for each decision, never corrupting stdout or adding a worker turn.
+
+#### Scenario: Scored and scoreless decisions
+- **WHEN** a scored auto selection and a choice-only `/route` preview complete in an 80-column window
+- **THEN** both appear in the session, the scored report has one labeled bar per configured class, the preview has no bars, and long identifiers/descriptions remain readable without overflowing the window.
+
+#### Scenario: Unattended report
+- **WHEN** an unattended decision completes, is recovered explicitly, or fails
+- **THEN** one sanitized router line on stderr identifies outcome, pair if known, evidence or its absence, classifier and latency if known; normal tool results, RPC frames and run errors retain their own channels.
 
 ### Requirement: Explicit recovery, never a fallback worker
 
@@ -49,5 +65,5 @@ On auto decision failure, including a missing winning target, the router SHALL e
 - **THEN** only an affirmative model/level pick revalidated against live state can start the worker; dismissal, expiry, no eligible choices or session replacement sends no worker request.
 
 #### Scenario: Unattended classification fails
-- **WHEN** the classifier times out in an auto-started print or RPC run
+- **WHEN** the classifier times out while auto is selected in a print or RPC run
 - **THEN** the run ends in an error with a safe reason and zero worker requests; text print signals failure by exit status, and RPC reports the failed run independently of its earlier prompt acknowledgement.

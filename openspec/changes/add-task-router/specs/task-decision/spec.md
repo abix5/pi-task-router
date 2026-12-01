@@ -47,3 +47,15 @@ The decision SHALL list the eligible recommendations for **all** configured clas
 #### Scenario: Winning class has no usable target
 - **WHEN** its configured target is absent, unavailable, out of scope, virtual, unauthenticated or cannot run the recommended level
 - **THEN** advice still names the class and its evidence, marks its recommendation unavailable, and lists only other eligible rows (possibly none); the router does not claim that a runner-up won.
+
+### Requirement: Shared report data
+
+Each decision SHALL identify its mode/outcome, winning class and evidence, eligible class/model/thinking rows, selected target's exact provider/id and recommended thinking level (or explicit unavailable status), `why` equal to the **configured description of the winning class**, classifier identity, adapter name and measured classifier latency in milliseconds. It MUST NOT present a target without its level, classifier-generated reasoning, invented scores, or an operator's recovery pick as the classifier's choice. Failures SHALL identify unknown fields as unavailable rather than fabricate them.
+
+#### Scenario: An explicit pick differs from the classifier winner
+- **WHEN** the winning class has no eligible target and the user explicitly picks another eligible model/level
+- **THEN** the report distinguishes the classifier's original evidence and description from the effective target pair marked as a user pick; if classification itself failed it shows the failure, not a fictional winning class or why.
+
+#### Scenario: Advice and execution share provenance
+- **WHEN** the same task and policy yield a scored decision in tool, preview or auto mode
+- **THEN** each result includes the exact configured description, classifier/adapter identity, measured latency and model/level pairs; mode indicates whether anything was actually applied.
