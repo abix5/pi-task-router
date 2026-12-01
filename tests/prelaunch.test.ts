@@ -117,3 +117,10 @@ for(const scope of ['["example/parent"]','invalid','[]'])test(`inherited model s
   t.after(()=>{if(old===undefined)delete process.env.PI_SUBAGENT_MODEL_SCOPE;else process.env.PI_SUBAGENT_MODEL_SCOPE=old;});
   const parent=host(setup(t));assert.match((await parent.spawn(fresh()))?.reason??'',/ineligible-target/);assert.deepEqual(parent.launches,[]);
 });
+for(const change of [{task:'review'},{fork:true},{persistent:true}]) test(`live input change during classification blocks: ${JSON.stringify(change)}`,async t=>{
+  const h=setup(t),parent=host(h),input=fresh(),started=latch(),finish=latch();const classify=h.ctx.modelRegistry.classify;
+  h.ctx.modelRegistry.classify=async (...args)=>{started.open();await finish.wait;return classify(...args);};
+  const pending=parent.spawn(input);await started.wait;Object.assign(input,change);finish.open();
+  assert.match((await pending)?.reason??'',/aborted/);assert.deepEqual(input,{...fresh(),...change});
+  assert.deepEqual(h.decisions,['build']);assert.deepEqual(parent.launches,[]);
+});

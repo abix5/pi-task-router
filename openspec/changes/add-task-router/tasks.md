@@ -36,5 +36,5 @@
 - [x] 6.3 Respect the effective parent model scope. Verify: preview and prelaunch reject out-of-scope targets, including at handoff.
 - [x] 6.4 Bound recovery dialogs and require known operator capability. Verify: unattended RPC fails closed without a dialog; a silent interactive dialog expires.
 - [x] 6.5 Disable native classifier resends and redirect following. Verify: actual Pi transport receives one request after a 500 and refuses redirects.
-- [ ] 6.6 Enforce live-call recheck in tests. Verify: mutating task, fork or persistence during classification never launches.
+- [x] 6.6 Enforce live-call recheck in tests. Verify: mutating task, fork or persistence during classification never launches.
 - [ ] 6.7 Document print-mode failure semantics. Verify: actual failed preview writes its reason to stderr but Pi exits zero without dispatch.
