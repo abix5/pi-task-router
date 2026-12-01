@@ -2,13 +2,13 @@ import {existsSync, readFileSync, realpathSync, writeFileSync, mkdirSync, mkdtem
 import {join, dirname, resolve, delimiter} from 'node:path';
 import {homedir, tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
-import {spawnSync} from 'node:child_process';
+import {spawnSync,execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
 
 const here=dirname(fileURLToPath(import.meta.url));
 export const root=resolve(here,'../..');
 const source=p=>JSON.stringify(p);
-export function harness(t, routerRoot=root) {
+export function harness(t, {tarball}={}) {
   const home=mkdtempSync(join(tmpdir(),'pi-router-'));
   t.after(()=>rmSync(home,{recursive:true,force:true}));
   const piCommand=process.env.PI_TEST_CLI || process.env.PATH.split(delimiter).map(d=>join(d,'pi')).find(existsSync);
@@ -16,13 +16,17 @@ export function harness(t, routerRoot=root) {
   const cli=realpathSync(piCommand);
   assert.equal(JSON.parse(readFileSync(resolve(dirname(cli),'../../package.json'))).version,'1.7.0');
   const agent=join(home,'.pi/agent'); mkdirSync(agent,{recursive:true});
+  const routerRoot=tarball?join(agent,'package'):root;
+  if(tarball) execFileSync('tar',['-xzf',tarball,'-C',agent]);
   copyFileSync(join(routerRoot,'examples/task-router.json'),join(agent,'task-router.json'));
   writeFileSync(join(agent,'settings.json'),JSON.stringify({retry:{enabled:false},defaultProvider:'example',defaultModel:'parent'}));
   const trace=join(home,'trace'); writeFileSync(trace,'');
   const env={HOME:home,PATH:dirname(process.execPath),LANG:'en_US.UTF-8',PI_CODING_AGENT_DIR:agent,PI_OFFLINE:'1',TASK_ROUTER_KEY:'fake',TRACE:trace};
   const provider=join(here,'provider.mjs');
-  const router=join(home,'observed-router.ts');
-  writeFileSync(router,`import load from ${source(join(routerRoot,'index.ts'))};\nexport default pi => load(new Proxy(pi,{get(o,k){if(k==='setModel')return (...args)=>{record('setter');return o.setModel(...args)};return o[k]}}));`);
+  // Pack smoke passes the extracted directory itself to Pi's manifest loader;
+  // no wrapper importing the checkout can mask a missing packaged entry.
+  const router=tarball?routerRoot:join(home,'observed-router.ts');
+  if(!tarball) writeFileSync(router,`import load from ${source(join(routerRoot,'index.ts'))};\nexport default pi => load(new Proxy(pi,{get(o,k){if(k==='setModel')return (...args)=>{record('setter');return o.setModel(...args)};return o[k]}}));`);
   // The fake surface runs Herdr's own quoted command in a PATH containing only
   // this Pi fixture. Never resolve a real terminal host or inherit credentials.
   const bin=join(home,'bin');mkdirSync(bin);env.PATH=bin;

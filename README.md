@@ -90,9 +90,16 @@ ordinary Pi startup does not need a config.
 
 ## Development
 
-Node 24+, `npm ci`, `npm run typecheck`, `npm test`. The Node tests run offline
-using fixture registries, classifiers and workers; no service credentials or
-Herdr installation are needed.
+With Node 24+, run `npm ci`, `npm run typecheck`, then `npm test`. The unit
+suite alone (`node --experimental-strip-types --test tests/*.test.ts`) needs
+no host installation. The full offline suite also uses an installed Pi 1.7.0
+CLI, pi-herdr-agents 3.12.1, and a POSIX host with Python 3 and `tar`.
+Set `PI_TEST_CLI` to the Pi executable and `PI_TEST_HERDR` to the Herdr
+package directory if they are not on `PATH` and under the default Pi npm
+installation, respectively. Acceptance tests use temporary homes, fake chat
+and classification, and an in-process fake terminal host; no service keys,
+real Herdr pane or running Herdr instance are required. The package smoke
+runs `npm pack --offline` and loads the extracted package in isolated Pi.
 
 ### Pi typed registry classifier
 
