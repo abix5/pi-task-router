@@ -20,7 +20,7 @@
 
 ## 4. Parent prelaunch adapter
 
-- [ ] 4.1 Gate the hook to the supported Herdr fresh standalone `subagent` opt-in. Verify: ordinary or omitted models, explicit pins, `task:` arguments, unrelated tools, resume/send, persistent work and forks keep their original payloads without classification; unsupported `auto` (including ambiguous inherited mode) is blocked before classifier and launch. In a marked child context neither preview nor a tool invocation classifies.
+- [x] 4.1 Gate the hook to the supported Herdr fresh standalone `subagent` opt-in. Verify: ordinary or omitted models, explicit pins, `task:` arguments, unrelated tools, resume/send, persistent work and forks keep their original payloads without classification; unsupported `auto` (including ambiguous inherited mode) is blocked before classifier and launch. In a marked child context neither preview nor a tool invocation classifies.
 - [ ] 4.2 Apply the live call’s resolved ID to `event.input.model` in place after checking eligibility; document parent setup, explicit opt-in, and rollback order. Verify: a host-boundary capture sees exactly the expected ID before execution with all other fields unchanged. Exercise concurrent calls returning out of order, stale results after parent replacement, and auth loss at handoff. With UI ask on a recoverable error; headless return a blocking reason and zero launches; cancelled/stale calls never dispatch.
 
 ## 5. Offline integration acceptance

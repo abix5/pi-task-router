@@ -1,14 +1,11 @@
 import { loadConfig, type RouterConfig } from './src/config.ts';
-import { blocked, routeTask, type Registry } from './src/route.ts';
+import { blocked, routeTask } from './src/route.ts';
 
-type PreviewContext = {
-  hasUI: boolean; ui: {notify(message:string, type?:'info'|'error'):void;
-    select(message:string, options:string[], opts:{signal:AbortSignal}):Promise<string|undefined>};
-  modelRegistry: Registry; signal?: AbortSignal;
-};
-export type RouteCommand = {description:string; handler(task:string, ctx:PreviewContext): Promise<void>};
-type Commands = {
-  on(event:'session_shutdown', handler:() => void):void;
+import { prelaunchGate, type RouterContext, type ToolCatalog, type ToolHook } from './src/prelaunch.ts';
+
+export type RouteCommand = {description:string; handler(task:string, ctx:RouterContext): Promise<void>};
+type Commands = ToolCatalog & {
+  on(...subscription:['session_shutdown', () => void] | ['tool_call', ToolHook]):void;
   registerCommand(name:string, command:RouteCommand):void;
 };
 
@@ -21,6 +18,10 @@ export default function taskRouter(pi: Commands, readPolicy: () => Promise<Route
   if (process.env.PI_HERDR_AGENTS_SESSION !== undefined) return;
   let session = new AbortController();
   pi.on('session_shutdown', () => { session.abort(); session = new AbortController(); });
+  pi.on('tool_call', async event => {
+    const gate = prelaunchGate(pi, event);
+    return gate === 'eligible' ? {block:true, reason:'Route blocked: no decision yet'} : gate;
+  });
   pi.registerCommand('route', {
     description:'Preview the class and model for a task (does not dispatch)',
     async handler(task, ctx) {
