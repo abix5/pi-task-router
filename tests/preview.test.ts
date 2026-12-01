@@ -6,7 +6,7 @@ import taskRouter from '../index.ts';
 import type { RouteCommand } from '../index.ts';
 
 const policy = parseConfig({version:1, classifier:{protocol:'pi-registry',ref:'example/decider',timeoutMs:1000,maxTaskChars:40},
-  classes:[{id:'review',description:'review a change',target:'example/latest/review'}],
+  classes:[{id:'review',description:'review a change',thinking:'off',target:'example/latest/review'}],
   onFailure:{interactive:'ask',unattended:'block',maxUserRetries:1}});
 
 function setup(child = false, config = policy) {
@@ -85,4 +85,15 @@ test('nonempty local scope excludes exact IDs outside it; RPC never opens a dial
   const {commands,ctx}=setup();
   ctx.ui.select=async()=>assert.fail('RPC must not ask');
   await assert.rejects(commands.get('route')!.handler('review',{...ctx,mode:'rpc',scopedModels:[{model:{provider:'example',id:'other'}}]}),/ineligible-target/);
+});
+
+test('legacy or invalid thinking reports the offending row before classification', async () => {
+  for (const value of [undefined,'secret-invalid-level',5]) {
+    const {ctx,h}=setup();
+    const row={...policy.classes[0],id:'second',thinking:value};
+    let cmd!:RouteCommand;
+    taskRouter({on(){},registerCommand:(_,command)=>{cmd=command;}},async()=>parseConfig({...policy,classes:[policy.classes[0],row]}));
+    await assert.rejects(cmd.handler('private task',{...ctx,hasUI:false}),/classes\[1\]\.thinking/);
+    assert.deepEqual(h.events,[]);
+  }
 });

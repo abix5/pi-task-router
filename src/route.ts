@@ -1,7 +1,7 @@
 import { chatJson } from './adapters/chat-json.ts';
 import { piRegistry, type ClassifierRegistry } from './adapters/pi-registry.ts';
 import { systemOne } from './adapters/system-one.ts';
-import type { RouterConfig } from './config.ts';
+import { ConfigError, type RouterConfig } from './config.ts';
 import { decide, whileLive, type Decision, type ChatRegistry } from './decision.ts';
 
 export type Registry = ChatRegistry & ClassifierRegistry<unknown>;
@@ -14,9 +14,9 @@ function attempt(config: RouterConfig, task: string, registry: Registry, signal:
 }
 
 type Ask = (message:string, options:string[], opts:{signal:AbortSignal;timeout:number}) => Promise<string | undefined>;
-export type Outcome = Decision | {ok:false; reason:'config'|'aborted'};
+export type Outcome = Decision | {ok:false; reason:'config'|'aborted'; detail?:string};
 export function blocked(result: Extract<Outcome,{ok:false}>) {
-  const details = 'adapter' in result ? ` (${[result.adapter, `${result.elapsedMs}ms`, result.classId, result.target].filter(Boolean).join(', ')})` : '';
+  const details = 'adapter' in result ? ` (${[result.adapter, `${result.elapsedMs}ms`, result.classId, result.target].filter(Boolean).join(', ')})` : result.detail ? ` (${result.detail})` : ''; 
   return `Route blocked: ${result.reason}${details}`;
 }
 
@@ -25,10 +25,11 @@ export async function routeTask(readPolicy: () => Promise<RouterConfig>, task:st
   signal:AbortSignal, ask?:Ask): Promise<Outcome> {
   const aborted = {ok:false,reason:'aborted'} as const;
   let config:RouterConfig | undefined;
-  try { config = await whileLive(signal, readPolicy); } catch { /* No trusted retry budget. */ }
+  let detail:string|undefined;
+  try { config = await whileLive(signal, readPolicy); } catch (error) { if (error instanceof ConfigError) detail=error.message; }
   let retries = config?.onFailure.maxUserRetries ?? 0;
   while (!signal.aborted) {
-    const result:Outcome = config ? await attempt(config, task, registry, signal) : {ok:false,reason:'config'};
+    const result:Outcome = config ? await attempt(config, task, registry, signal) : {ok:false,reason:'config',detail};
     if (signal.aborted) return aborted;
     if (result.ok || result.reason === 'aborted' || !ask) return result;
     const options = retries > 0 ? ['Retry','Cancel'] : ['Cancel'];

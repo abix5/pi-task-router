@@ -26,7 +26,7 @@ test('loads the documented example from the agent dir only and rereads on reques
   writeFileSync(path, JSON.stringify(config));
   const first = loadConfig(owner);
   assert.deepEqual(first, config);
-  config.classes.push({id:'triage',description:'Prioritize issues',target:'example/build'});
+  config.classes.push({id:'triage',description:'Prioritize issues',thinking:'low',target:'example/build'});
   writeFileSync(path, JSON.stringify(config));
   assert.equal(loadConfig(owner).classes.length, 3);
   assert.equal(first.classes.length, 2);
@@ -66,4 +66,11 @@ test('accepts explicit protocol forms and loopback HTTP', () => {
   c.classifier = {protocol:'openai-chat-json',endpoint:'https://chat.example/v1/chat/completions',
     model:'labeler',output:'json-object',apiKeyEnv:'ROUTER_KEY',timeoutMs:100,maxTaskChars:500};
   assert.deepEqual(parseConfig(c), c);
+});
+
+test('all Pi 1.7 thinking levels survive validation, including max', () => {
+  for (const thinking of ['off','minimal','low','medium','high','xhigh','max']) {
+    const c=sample();c.classes[1].thinking=thinking;
+    assert.equal(parseConfig(c).classes[1]!.thinking,thinking);
+  }
 });

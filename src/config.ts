@@ -8,17 +8,21 @@ export type ClassifierConfig = Limits & (
   | (Remote & { protocol: 'system-one'; response: 'strict-pi' | 'choice-only' })
   | (Remote & { protocol: 'openai-chat-json'; output: 'json-schema' | 'json-object' })
 );
+// Pi 1.7 THINKING_LEVEL_OPTIONS (including max, distinct from xhigh).
+const levels = ['off','minimal','low','medium','high','xhigh','max'] as const;
+export type ThinkingLevel = typeof levels[number];
 export interface RouterConfig {
   version: 1;
   classifier: ClassifierConfig;
-  classes: { id: string; description: string; target: string }[];
+  classes: { id: string; description: string; target: string; thinking: ThinkingLevel }[];
   aliases?: Record<string, string>;
   onFailure: { interactive: 'ask'; unattended: 'block'; maxUserRetries: number };
   quota?: { enabled: false };
 }
 
 // Only developer-authored field names/reasons reach errors, never input values.
-function invalid(field: string): never { throw new Error(`Invalid task-router configuration: ${field}`); }
+export class ConfigError extends Error {}
+function invalid(field: string): never { throw new ConfigError(`Invalid task-router configuration: ${field}`); }
 function object(v: unknown, keys: string[], field: string): Record<string, unknown> {
   if (!v || typeof v !== 'object' || Array.isArray(v) || Object.keys(v).some(k => !keys.includes(k))) invalid(field);
   return v as Record<string, unknown>;
@@ -84,14 +88,16 @@ export function parseConfig(value: unknown): RouterConfig {
   }
   if (!Array.isArray(c.classes) || c.classes.length === 0) invalid('classes');
   const ids = new Set<string>();
-  const classes = c.classes.map(v => {
-    const row = object(v, ['id','description','target'], 'class fields');
+  const classes = c.classes.map((v, index) => {
+    const row = object(v, ['id','description','target','thinking'], 'class fields');
     const id = label(row.id, 'class id');
     if (ids.has(id)) invalid('duplicate class id');
     ids.add(id);
     const target = text(row.target, 'target');
     if (!aliases || !Object.hasOwn(aliases, target)) exact(target, 'target');
-    return {id, description:text(row.description, 'class description'), target};
+    const thinking = levels.find(level => level === row.thinking);
+    if (!thinking) invalid(`classes[${index}].thinking (expected ${levels.join('|')})`);
+    return {id, description:text(row.description, 'class description'), target, thinking};
   });
   return {version:1, classifier:classifier(c.classifier), classes, ...(aliases && {aliases}),
     onFailure:{interactive:'ask', unattended:'block', maxUserRetries}, ...(c.quota !== undefined && {quota:{enabled:false}})};

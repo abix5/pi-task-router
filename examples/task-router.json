@@ -10,8 +10,8 @@
     "maxTaskChars": 4000
   },
   "classes": [
-    {"id": "review", "description": "Evaluate an existing change for defects", "target": "reviewer"},
-    {"id": "build", "description": "Implement a change", "target": "example/build"}
+    {"id": "review", "description": "Evaluate an existing change for defects", "target": "reviewer", "thinking": "high"},
+    {"id": "build", "description": "Implement a change", "target": "example/build", "thinking": "off"}
   ],
   "aliases": {"reviewer": "example/latest/review"},
   "onFailure": {"interactive": "ask", "maxUserRetries": 1, "unattended": "block"},

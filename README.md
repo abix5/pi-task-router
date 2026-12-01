@@ -37,8 +37,11 @@ ordinary Pi startup does not need a config.
 
 - `version`: `1`. Unknown fields are rejected, including plaintext API key fields.
 - `classes`: a nonempty array. Each row has a unique `id`, a nonblank
-  `description` for the classifier, and one `target`. Use letters, digits,
+  `description` for the classifier, one `target`, and a required `thinking` level. Use letters, digits,
   dots, underscores or hyphens for class IDs and local alias names.
+- Migrating an older version-1 policy: keep `version: 1` and add `thinking` to **every** row.
+  Use `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. Pick a level your
+  target supports. There is no implicit default or automatic downgrade.
 - `target`: an exact `provider/model` (everything after the first slash is the
   model ID), or a name in the optional `aliases` object. An alias maps directly
   to an exact ID; no chains or shortlists. For example `reviewer` in the sample
