@@ -58,7 +58,11 @@ After every auto decision or `/route` preview the router SHALL present one repor
 
 ### Requirement: Explicit recovery, never a fallback worker
 
-On auto decision failure, including a missing winning target, the router SHALL explain why. In a confirmed interactive UI it SHALL offer the eligible concrete model/level choices for an explicit pick or cancellation. Without an eligible choice there is no dispatch. In print, JSON, RPC (even with UI plumbing) or unknown modes it MUST fail the run with a reason, without asking, automatically retrying or silently selecting a model. A stale decision MUST NOT affect another session or override a user's later selection.
+On auto decision failure, including a missing winning target, the router SHALL explain why. In a confirmed interactive UI it SHALL offer the eligible concrete model/level choices for an explicit pick or cancellation. Without an eligible choice there is no dispatch. In print, JSON, RPC (even with UI plumbing) or unknown modes it MUST fail the run with a reason, without asking, automatically retrying or silently selecting a model. A stale decision MUST NOT affect another session. The newer user selection SHALL win: if Pi's asynchronous setter overwrites it, the router SHALL restore its model and thinking level before reporting that the choice was kept, and SHALL NOT dispatch the stale request.
+
+#### Scenario: Selection changes during the router setter
+- **WHEN** a user selects another model and level while Pi is checking the router target's credentials
+- **THEN** the router restores the newer selection if Pi overwrote it, reports that the choice was kept, and sends no worker request; the next message uses the user's selection.
 
 #### Scenario: User resolves a classification failure
 - **WHEN** the classifier fails but there are eligible choices in interactive mode

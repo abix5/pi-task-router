@@ -2,7 +2,7 @@ import type { Outcome } from './route.ts';
 
 export const reportEntry = 'pi-task-router:report';
 export type AdvisoryMode = 'advice'|'preview';
-export type Report = Outcome & {mode:AdvisoryMode|'auto'; status:'applied'|'recommended'|'unavailable'|'failed'};
+export type Report = Outcome & {mode:AdvisoryMode|'auto'; failure?:string;status:'applied'|'recommended'|'unavailable'|'failed'};
 export function advisoryReport(mode:AdvisoryMode, result:Outcome):Report {
   return {...result,mode,status:!result.ok ? 'failed' : result.target ? 'recommended' : 'unavailable'};
 }

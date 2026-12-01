@@ -12,6 +12,7 @@ const reason=(r:Extract<Report,{ok:false}>)=>r.reason+('detail' in r && r.detail
 const percent=new Intl.NumberFormat('en-US',{style:'percent',maximumSignificantDigits:16});
 function rows(r:Report) {
   const lines=[`${label(r)} · ${r.status}`];
+  if(r.failure)lines.push(`Reason  ${r.failure}`);
   if(r.ok){
     lines.push(`Target  ${r.target ? pair(r.target) : `unavailable (${r.unavailableReason})`}`,`Class   ${r.classId}`);
     if(r.evidence.kind==='choice-only') lines.push('choice only, no probabilities');
@@ -43,5 +44,5 @@ export function summary(r:Report) {
   const target=r.target ? `${compact(r.target.model)} · ${r.target.thinking}` : `unavailable (${r.unavailableReason})`;
   const evidence=r.evidence.kind==='choice-only'?'choice only, no probabilities':few(Object.entries(r.evidence.byClass),([k,v])=>`${compact(k,32)}=${v}`);
   const eligible=few(r.candidates,c=>`${compact(c.classId,32)}: ${compact(c.model)} · ${c.thinking}`);
-  return `${label(r)}${r.mode==='auto'?` · ${r.status}`:''}: ${compact(r.classId)} → ${target} | ${evidence} | why=${compact(r.why)} | eligible=${eligible} | ${source(r,compact)}`;
+  return `${label(r)}${r.mode==='auto'?` · ${r.status}`:''}: ${compact(r.classId)} → ${target} | ${evidence} | why=${compact(r.why)}${r.failure?` | ${compact(r.failure)}`:''} | eligible=${eligible} | ${source(r,compact)}`;
 }

@@ -26,7 +26,9 @@ export function harness(t, {tarball}={}) {
   // Pack smoke passes the extracted directory itself to Pi's manifest loader;
   // no wrapper importing the checkout can mask a missing packaged entry.
   const router=tarball?routerRoot:join(home,'observed-router.ts');
-  if(!tarball) writeFileSync(router,`import load from ${source(join(routerRoot,'index.ts'))};\nexport default pi => load(new Proxy(pi,{get(o,k){if(k==='setModel')return (...args)=>{record('setter');return o.setModel(...args)};return o[k]}}));`);
+  if(!tarball) writeFileSync(router,`import load from ${source(join(routerRoot,'index.ts'))};\nexport default pi => load(new Proxy(pi,{get(o,k){if(k==='setModel')return (...args)=>{record('setter');if(process.env.SETTER_FAULT==='reject')return false;return o.setModel(...args)};
+    if(k==='setThinkingLevel' && process.env.SETTER_FAULT==='clamp')return ()=>o.setThinkingLevel('off');
+    if(k==='registerVirtualModel' && process.env.SETTER_FAULT==='scope')return def=>o.registerVirtualModel({...def,route:(req,ctx)=>def.route(req,new Proxy(ctx,{get(c,key){if(key==='scopedModels' && c.model?.provider==='example')return [{model:{provider:'example',id:'build'}}];return c[key]}}))});return o[k]}}));`);
   function cliArgs(args,{adapter=true,extraEnv={}}={}) {
     return {args:['--require',join(here,'offline.cjs'),cli,'-ne','-e',provider,...(adapter?['-e',router]:[]),...args],options:{cwd:home,env:{...env,...extraEnv},encoding:'utf8'}};
   }

@@ -12,7 +12,7 @@ test('CLI delivers the same user message once at the recommended physical level'
   assert.match(r.stderr,/Auto · applied/);assert.equal(r.stdout.trim(),'ok');
 });
 
-import {readFileSync} from 'node:fs';
+import {readFileSync,writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 test('real /model in a multi-turn TUI: two selections, two applied cards, no default change',t=>{
   const h=harness(t),settings=()=>JSON.parse(readFileSync(join(h.agent,'settings.json')));
@@ -42,4 +42,26 @@ test('a later explicit selection must survive an in-flight router setter auth ch
   assert.equal(h.events().filter(e=>e.kind==='decision').length,1);
   assert.deepEqual(h.events().filter(e=>e.kind==='chat'),[]);
   assert.equal((await p.send('get_state')).model.id,'build','router overwrote the newer explicit selection');
+  assert.match(p.stderr(),/selection changed during routing; your choice kept/);
+  await p.prompt('next on my selection');
+  assert.deepEqual(h.events().filter(e=>e.kind==='chat').map(e=>[e.model,e.thinking,e.task[0].text]),[['build','off','next on my selection']]);
+});
+
+test('newer explicit model AND nondefault level survive a delayed setter',async t=>{
+  const h=harness(t),file=join(h.agent,'task-router.json'),c=JSON.parse(readFileSync(file));
+  Object.assign(c.classes[0],{target:'example/build',thinking:'off'});writeFileSync(file,JSON.stringify(c));
+  const p=rpc(t,h,['-e',`${root}/fixtures/acceptance/delayed-auth.mjs`,'--model',auto]);
+  await p.send('prompt',{message:'/fixture-arm-auth'});const run=p.prompt('stale task');
+  await until(()=>h.events().some(e=>e.kind==='auth-wait'),'auth check');
+  await p.send('set_model',{provider:'example',modelId:'latest/review'});
+  await p.send('set_thinking_level',{level:'low'});
+  await p.send('prompt',{message:'/fixture-release-auth'});await run;
+  const state=await p.send('get_state');assert.deepEqual([state.model.id,state.thinkingLevel],['latest/review','low']);
+  assert.deepEqual(h.events().filter(e=>e.kind==='chat'),[]);
+});
+
+for(const fault of ['reject','clamp','scope'])test(`unverified setter (${fault}) cannot release the physical request`,async t=>{
+  const h=harness(t),p=rpc(t,h,['--model',auto],{extraEnv:{SETTER_FAULT:fault}});
+  const end=await p.prompt('routed task');assert.equal(end.messages.at(-1).stopReason,'error');
+  assert.deepEqual(h.events().filter(e=>['decision','setter','chat'].includes(e.kind)).map(e=>e.kind),['decision','setter']);
 });
