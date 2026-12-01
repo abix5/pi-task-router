@@ -25,3 +25,8 @@ test('unresolved auto without router cannot launch a default child',t=>{
   const events=h.events();assert.deepEqual(events.filter(e=>['decision','host','pane','launch'].includes(e.kind)).map(e=>[e.kind,e.model]),[['host','auto']],JSON.stringify(events));
   const result=events.find(e=>e.kind==='result');assert.ok(result.error); assert.match(result.text,/auto/i);
 });
+test('parent refuses a case-fold collision before either child model receives a request',t=>{
+  const h=harness(t);h.run(['-p',auto],{host:h.herdr(),extraEnv:{PAIR:'ok',CASE_TWIN:'1'}});
+  const evidence=h.events();assert.deepEqual(evidence.filter(e=>e.role==='child'&&e.kind==='chat').map(e=>e.model),[]);
+  assert.equal(evidence.some(e=>e.kind==='host'),false);assert.match(evidence.find(e=>e.kind==='reply').text,/ineligible-target/);
+});

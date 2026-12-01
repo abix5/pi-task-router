@@ -28,3 +28,13 @@
 - [x] 5.1 Run the supported Pi/Herdr pairing with instrumented decisions and a counted fake chat provider. Verify: one parent classification precedes Herdr receiving one exact model, which precedes the first worker request; later turns use that ID, child classifications and router model setter calls stay zero. Simulate worker failure: no alternative child/model is tried. With adapter absent, prove an unresolved `auto` cannot launch a default worker before declaring the pairing supported.
 - [x] 5.2 Exercise actual Pi lifecycle paths using temporary session fixtures and the same counters. Verify: plain `pi`, `/new`, `-c`/`--continue`, `--resume`, `--session`, existing `--session-id`, fork, reload, tree rewind, persistent reuse and restart before first flush each cause **zero classifications and zero router model changes** absent explicit opt-in. Include ordinary prompts, manual or CLI-pinned models, RPC input and unrelated slash commands; distinguish normal user-requested chat from any extra router-induced worker request.
 - [x] 5.3 Run the complete offline suite and smoke-load the packaged extension in an isolated Pi agent directory. Verify: `node --experimental-strip-types --test` passes without live service credentials; documented `/route` works with a fake provider without Herdr, and the opted-in Herdr path works with the same sample policy when Herdr is present.
+
+## 6. Independent review corrections
+
+- [x] 6.1 Reject normalized launch ID collisions. Verify: the real pairing blocks before Herdr and neither child model receives a request.
+- [ ] 6.2 Validate an authenticated router pin in the child before first prompt, without classification or model switching. Verify: different child cwd/registry cannot dispatch a fuzzy match; ordinary children remain unaffected. Blocked: Herdr 3.12.1 has no per-launch router provenance channel.
+- [ ] 6.3 Respect the effective parent model scope. Verify: preview and prelaunch reject out-of-scope targets, including at handoff.
+- [ ] 6.4 Bound recovery dialogs and require known operator capability. Verify: unattended RPC fails closed without a dialog; a silent interactive dialog expires.
+- [ ] 6.5 Disable native classifier resends and redirect following. Verify: actual Pi transport receives one request after a 500 and refuses redirects.
+- [ ] 6.6 Enforce live-call recheck in tests. Verify: mutating task, fork or persistence during classification never launches.
+- [ ] 6.7 Document print-mode failure semantics. Verify: actual failed preview writes its reason to stderr but Pi exits zero without dispatch.

@@ -59,3 +59,19 @@ If classification or target resolution fails, the router SHALL prompt when a UI 
 
 - **WHEN** an unattended classifier refuses the request, or target authentication is lost before handoff
 - **THEN** the caller receives a blocked tool result with the cause and Herdr is not invoked.
+
+### Requirement: Verify exact worker identity without rerouting
+
+The parent SHALL reject ambiguous normalized model IDs. A verifiably router-pinned
+child SHALL validate its active model against the exact launch pin before its first
+prompt, without classifying or setting a model. Ordinary children MUST be unaffected.
+
+#### Scenario: Parent catalog collision
+
+- **WHEN** two registered IDs collide under Pi’s case-insensitive launch lookup
+- **THEN** the parent reports an ineligible target before invoking Herdr.
+
+#### Scenario: Child registry differs from the parent
+
+- **WHEN** a router-pinned child resolves its launch ID to a different active model
+- **THEN** validation reports a mismatch and no task is sent to any worker model.

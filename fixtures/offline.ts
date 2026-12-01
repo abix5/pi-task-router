@@ -26,6 +26,7 @@ export function fakeRegistry(models: FakeModel[]) {
       lookups.push([provider, id]);
       return models.find(m => m.provider === provider && m.id === id && m.type !== 'classifier');
     },
+    getAll() { return models.filter(m => m.type !== 'classifier'); },
     getAvailable() { return models.filter(m => m.type !== 'classifier' && m.available !== false && m.authenticated); },
     hasConfiguredAuth(model: FakeModel) { return model.authenticated; },
   };

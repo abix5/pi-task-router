@@ -54,3 +54,14 @@ Install the extension and configure a classifier and class map, preview a repres
 ## Open Questions
 
 - Which public example class set should the README lead with? **Recommendation:** use the two-class `build`/`review` example above; keep fleet-specific model tiers out of package defaults.
+
+## Review amendment: distinguish the launch argument from the worker request
+
+Check the parent’s full registry for normalized CLI ID collisions before handoff.
+The child MUST never classify or switch models. The intended exact-request guarantee
+requires a validation-only check of the actual active ID before the first prompt,
+limited to a verifiably routed launch. **Blocked on the host:** Herdr 3.12.1 emits
+`--model` for every child, with no per-call environment/metadata slot or exposed
+router-pin provenance. An ordinary explicit pin produces indistinguishable argv.
+Do not infer provenance, change another launch field, or correlate via shared
+environment or names. A host channel or a revised contract requires owner approval.

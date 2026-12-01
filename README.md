@@ -38,6 +38,13 @@ model, persistence or session mode; this adapter cannot verify those defaults,
 so use ordinary Herdr selection for named roles. A fork, unknown mode, or
 persistent-only request with the sentinel blocks before classification.
 
+**Pin boundary:** the parent refuses IDs that collide under Pi’s case-insensitive
+CLI lookup in its registry. Herdr receives the exact string, but Pi resolves
+`--model` again in the child. If a different cwd, worktree or extension changes
+the child catalog, Pi can select a fuzzy match instead. Herdr 3.12.1 has no
+per-call metadata to distinguish router pins from ordinary launches in the child.
+Do not rely on this pairing to enforce exact worker identity across catalogs.
+
 On success Herdr receives one exact ID **before launch**. The parent edits only
 `model`; thinking, tools, cwd and managed worktree arguments stay as supplied.
 Omitted models, explicit IDs, `task:` selectors and fallback lists retain their
