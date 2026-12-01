@@ -4,12 +4,13 @@ import type {Setters} from './apply.ts';
 import type {RouterContext} from './context.ts';
 import type {Model} from './decision.ts';
 
-import {changesSince,concurrentSelection,type Journal,type Selected,type ModelWrite} from './selection.ts';
+import {changesSince,concurrentSelection,UncertainSelection,type Journal,type Selected} from './selection.ts';
 export type LiveContext=RouterContext & {model?:Model;abort():void;sessionManager:Journal & {getSessionId():string}};
 type Request={reason:string;signal?:AbortSignal};
 export type Pair={model:Model;thinkingLevel:string};
 type Input={text:string;source:string;images?:unknown[];streamingBehavior?:'steer'|'followUp'};
 type AutoHost=Setters & {
+  getSettings():{modelThinkingLevels?:Record<string,ThinkingLevel>;defaultThinkingLevel?:ThinkingLevel};
   registerVirtualModel(def:{provider:string;id:string;name:string;route(req:Request,ctx:LiveContext):Promise<Pair>}):void;
   on(event:'input',handler:(e:Input,ctx:LiveContext)=>{action:'transform';text:string;images:unknown[]}|{action:'handled'}|void):void;
   on(event:'before_agent_start',handler:(e:{messageType:string;images?:unknown[]},ctx:LiveContext)=>void):void;
@@ -26,22 +27,17 @@ export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,s
   const captured=new WeakSet<unknown[]>();
   // Attribute model_select to the setter that caused it, not to whichever
   // model ID happened to be expected when asynchronous auth finished.
-  const writing=new AsyncLocalStorage<ModelWrite>();
+  const writing=new AsyncLocalStorage<Model>();
   let choice:Selected|undefined;
   let lifetime={};
   function invalidate(){generation.abort();generation=new AbortController();pending=undefined;active=undefined;}
   pi.on('model_select',(e)=>{
-    if(writing.getStore()?.model===e.model)return;
+    if(writing.getStore()===e.model)return;
     choice={model:e.model,level:pi.getThinkingLevel()};
     invalidate();
   });
   pi.on('thinking_level_select',(e,ctx)=>{
-    const owner=writing.getStore();
-    if(owner){
-      // Pi calls its implicit level setter synchronously inside setModel. Its
-      // notification inherits this particular write, not a concurrent RPC's.
-      owner.levelChange??={from:e.previousLevel,to:e.level};
-    }else if(ctx.model && pi.getThinkingLevel()===e.level){
+    if(!writing.getStore() && ctx.model && pi.getThinkingLevel()===e.level){
       choice={model:ctx.model,level:e.level};
       invalidate();
     }
@@ -87,6 +83,7 @@ export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,s
     const life=lifetime;
     const sameSession=()=>life===lifetime && ctx.sessionManager.getSessionId()===task.session;
     const commit:Commit=async (target,verify)=>{
+      const {clampThinkingLevel}=await import('@earendil-works/pi-ai');
       signal.throwIfAborted();
       if(!ctx.model)throw Error('Auto: missing selection');
       const original={model:ctx.model,level:pi.getThinkingLevel()}, before=choice;
@@ -96,18 +93,24 @@ export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,s
       if(changesSince(journal,task.anchor).some(e=>e.type==='model_change' &&
         (e.provider!==original.model.provider || e.modelId!==original.model.id)))throw Error('Auto: selection changed before commit');
       let uncertain=false;
+      const preference=(m:Model)=>{
+        const settings=pi.getSettings();
+        return settings.modelThinkingLevels?.[`${m.provider}/${m.id}`] ?? settings.defaultThinkingLevel;
+      };
       const write=async(m:Model)=>{
         const anchor=journal.getLeafId(), initial={model:ctx.model!,level:pi.getThinkingLevel()};
-        const owner:ModelWrite={model:m};
-        if(!await writing.run(owner,()=>pi.setModel(m)))return;
+        const preferred=preference(m);
+        if(!await writing.run(m,()=>pi.setModel(m)))return;
         // Reconcile in the caller, immediately before its next synchronous
         // write, not before a promise handoff that could let another edit in.
         return ()=>{
           if(!sameSession())throw Error('Auto: session changed');
+          if(preference(m)!==preferred)throw Error('Auto: switch preference changed during commit');
           try {
-            const other=concurrentSelection(changesSince(journal,anchor),initial,owner,(p,id)=>ctx.modelRegistry.find(p,id));
+            const other=concurrentSelection(changesSince(journal,anchor),initial,m,
+              prior=>clampThinkingLevel(m,preferred ?? prior),(p,id)=>ctx.modelRegistry.find(p,id));
             if(other){choice=other;invalidate();}
-          }catch(e){uncertain=true;throw e;}
+          }catch(e){uncertain=e instanceof UncertainSelection;throw e;}
         };
       };
       const selected=(m:Model)=>ctx.model?.provider===m.provider && ctx.model?.id===m.id;
@@ -116,7 +119,7 @@ export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,s
         if(!reconcile)throw Error('Auto: model switch rejected');
         reconcile();
         signal.throwIfAborted();
-        writing.run({model:target},verify); // includes level setter and the effective-pair check
+        writing.run(target,verify); // includes level setter and the effective-pair check
       } catch(error) {
         if(!sameSession() || uncertain)throw error;
         // A non-cancellable host setter can leave a partial model/level change.
@@ -132,7 +135,7 @@ export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,s
           }
           if(!sameSession())throw error;
           if(choice!==observed)continue;
-          if(pi.getThinkingLevel()!==restore.level)writing.run({model:restore.model},()=>pi.setThinkingLevel(restore.level));
+          if(pi.getThinkingLevel()!==restore.level)writing.run(restore.model,()=>pi.setThinkingLevel(restore.level));
           if(!selected(restore.model) || pi.getThinkingLevel()!==restore.level)throw Error('Auto: could not restore selection');
         } while(choice!==observed);
         if(choice!==before)throw Error('selection changed during routing; your choice kept');
