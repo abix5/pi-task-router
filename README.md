@@ -47,3 +47,14 @@ ordinary Pi startup does not need a config.
 Node 24+, `npm ci`, `npm run typecheck`, `npm test`. The Node tests run offline
 using fixture registries, classifiers and workers; no service credentials or
 Herdr installation are needed.
+
+### Pi typed registry classifier
+
+To use a classifier registered in Pi, replace the example's `classifier` with:
+
+```json
+{"protocol":"pi-registry","ref":"example/decider","timeoutMs":2500,"maxTaskChars":4000}
+```
+
+This selects a **classifier**, not a chat model. Pi resolves its credentials;
+only a completed choice matching a configured class is accepted.

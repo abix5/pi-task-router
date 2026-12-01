@@ -8,7 +8,7 @@
 
 ## 2. Decision adapters
 
-- [ ] 2.1 Add the Pi typed registry adapter and its configuration example. Verify: a stub registry records `findOfType('classifier', …)` and one `classify` with the configured choice criteria and signal; missing classifier, abort and unsuccessful stop reason return failures without a worker call.
+- [x] 2.1 Add the Pi typed registry adapter and its configuration example. Verify: a stub registry records `findOfType('classifier', …)` and one `classify` with the configured choice criteria and signal; missing classifier, abort and unsuccessful stop reason return failures without a worker call.
 - [ ] 2.2 Add the System One adapter, documenting full endpoint vs native Pi base URL and the optional CLIProxyAPI deployment example. Verify: an offline transport checks URL, auth reference, request fields and a single POST; strict and choice-only fixtures pass in their respective modes, missing probabilities fail strict parsing, and choice-only returns no invented confidence. Nonmember labels, bad shape, timeout and HTTP auth errors fail without protocol fallback.
 - [ ] 2.3 Add the OpenAI-compatible Chat Completions adapter and document its two explicit output modes. Verify: offline fixtures assert enum schema vs JSON Object requests and parse valid content in each; cover refusal, truncation, malformed JSON, invalid enum, HTTP failure and cancellation. Assert no alternate protocol request or credential-bearing redirect.
 - [ ] 2.4 Add public acknowledgments for the versioned `@alexeiled/pi-model-router` advisor interface and Pi `jev-router.ts` choice interface. Verify: README links identify both sources and distinguish omitted switching behavior; inspect packaged files for the required upstream MIT notices for any adapted material.
