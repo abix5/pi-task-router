@@ -107,3 +107,13 @@ test('invalid headless classifier result blocks the host without exposing the as
   const h=setup(t),parent=host(h),input={...fresh(),task:'private prose'};const r=await parent.spawn(input);
   assert.equal(r?.block,true);assert.match(r.reason,/invalid-result/);assert.doesNotMatch(r.reason,/private/);assert.deepEqual(parent.launches,[]);assert.equal(input.model,'auto');
 });
+test('scope narrowing between decision and handoff vetoes launch',async t=>{
+  const h=setup(t),parent=host(h);let reads=0;
+  Object.defineProperty(h.ctx,'scopedModels',{get:()=>[{model:{provider:'example',id:++reads===1?'latest/build':'parent'}}]});
+  const input=fresh();const r=await h.hook!({toolName:'subagent',input},h.ctx);assert.match(r?.reason??'',/ineligible-target/);assert.equal(input.model,'auto');
+});
+for(const scope of ['["example/parent"]','invalid','[]'])test(`inherited model scope fails closed: ${scope}`,async t=>{
+  const old=process.env.PI_SUBAGENT_MODEL_SCOPE;process.env.PI_SUBAGENT_MODEL_SCOPE=scope;
+  t.after(()=>{if(old===undefined)delete process.env.PI_SUBAGENT_MODEL_SCOPE;else process.env.PI_SUBAGENT_MODEL_SCOPE=old;});
+  const parent=host(setup(t));assert.match((await parent.spawn(fresh()))?.reason??'',/ineligible-target/);assert.deepEqual(parent.launches,[]);
+});

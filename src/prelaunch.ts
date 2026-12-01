@@ -7,8 +7,27 @@ import { blocked, routeTask, type Registry } from './route.ts';
 export type RouterContext = {
   hasUI: boolean; ui: {notify(message:string, type?:'info'|'error'):void;
     select(message:string, options:string[], opts:{signal:AbortSignal}):Promise<string|undefined>};
-  modelRegistry: Registry; signal?: AbortSignal;
+  modelRegistry: Registry; scopedModels?:readonly {model:{provider:string;id:string}}[]; signal?: AbortSignal;
 };
+// Match Herdr's effective scope: nonempty local scope intersected with
+// the inherited exact allowlist (malformed inheritance admits no targets).
+export function scopedRegistry(ctx:RouterContext):Registry {
+  const r=ctx.modelRegistry;
+  return {
+    find:(p,id)=>r.find(p,id), getAll:()=>r.getAll(), hasConfiguredAuth:m=>r.hasConfiguredAuth(m),
+    findOfType:(...args)=>r.findOfType(...args), classify:(...args)=>r.classify(...args),
+    getAvailable() {
+      const local=ctx.scopedModels, raw=process.env.PI_SUBAGENT_MODEL_SCOPE;
+      let inherited:string[]|undefined;
+      if (raw) {
+        try { const parsed:unknown=JSON.parse(raw); inherited=Array.isArray(parsed)&&parsed.every(x=>typeof x==='string') ? parsed : []; }
+        catch { inherited=[]; }
+      }
+      return r.getAvailable().filter(m=>(!local?.length || local.some(({model})=>m.id===model.id && m.provider===model.provider)) &&
+        (!inherited || inherited.includes(`${m.provider}/${m.id}`)));
+    },
+  };
+}
 type Tool = {name:string; sourceInfo?:{path:string; source?:string}};
 export type ToolCatalog = {getAllTools():Tool[]};
 export type ToolEvent = {toolName:string; input:Record<string,unknown>};
@@ -55,10 +74,11 @@ export function prelaunchHook(pi:ToolCatalog, readPolicy:()=>Promise<RouterConfi
     const lifetime=session();
     const signal=ctx.signal ? AbortSignal.any([ctx.signal,lifetime]) : lifetime;
     try {
-      const result=await routeTask(readPolicy,task,ctx.modelRegistry,signal,
+      const registry=scopedRegistry(ctx);
+      const result=await routeTask(readPolicy,task,registry,signal,
         ctx.hasUI ? ctx.ui.select.bind(ctx.ui) : undefined, (config,decision) => {
           if (event.input!==input || input.task!==task || prelaunchGate(pi,event)!=='eligible') return {ok:false,reason:'aborted'};
-          const checked=resolveTarget(config,decision.classId,ctx.modelRegistry);
+          const checked=resolveTarget(config,decision.classId,registry);
           if (!checked.ok) return {...decision,...checked};
           if (signal.aborted) return {ok:false,reason:'aborted'};
           input.model=checked.target; // Pi executes with this object, not a replacement

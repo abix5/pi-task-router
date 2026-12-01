@@ -1,3 +1,4 @@
+import {spawnSync} from "node:child_process";
 import assert from 'node:assert/strict';
 import {readdirSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
@@ -29,4 +30,11 @@ test('parent refuses a case-fold collision before either child model receives a 
   const h=harness(t);h.run(['-p',auto],{host:h.herdr(),extraEnv:{PAIR:'ok',CASE_TWIN:'1'}});
   const evidence=h.events();assert.deepEqual(evidence.filter(e=>e.role==='child'&&e.kind==='chat').map(e=>e.model),[]);
   assert.equal(evidence.some(e=>e.kind==='host'),false);assert.match(evidence.find(e=>e.kind==='reply').text,/ineligible-target/);
+});
+test('parent scope blocks preview and launch before the Herdr handler',t=>{
+  const h=harness(t),scope=['--models','example/parent,example/build'];
+  const cmd=h.cliArgs([...scope,'-p','/route Review this migration']);
+  const preview=spawnSync(process.execPath,cmd.args,cmd.options);assert.match(preview.stderr,/Route blocked: ineligible-target/);
+  h.run([...scope,'-p',auto],{host:h.herdr()});
+  assert.match(h.events().find(e=>e.kind==='reply').text,/ineligible-target/);assert.equal(h.events().some(e=>e.kind==='host'),false);
 });
