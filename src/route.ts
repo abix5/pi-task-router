@@ -16,7 +16,7 @@ function attempt(config: RouterConfig, task: string, registry: Registry, signal:
 type Ask = (message:string, options:string[], opts:{signal:AbortSignal;timeout:number}) => Promise<string | undefined>;
 export type Outcome = Decision | {ok:false; reason:'config'|'aborted'; detail?:string};
 export function blocked(result: Extract<Outcome,{ok:false}>) {
-  const details = 'adapter' in result ? ` (${[result.adapter, `${result.elapsedMs}ms`, result.classId, result.target].filter(Boolean).join(', ')})` : result.detail ? ` (${result.detail})` : ''; 
+  const details = 'adapter' in result ? ` (${[result.adapter, result.elapsedMs!==null ? `${result.elapsedMs}ms` : null].filter(Boolean).join(', ')})` : result.detail ? ` (${result.detail})` : '';
   return `Route blocked: ${result.reason}${details}`;
 }
 

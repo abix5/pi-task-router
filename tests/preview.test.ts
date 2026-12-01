@@ -22,7 +22,7 @@ function setup(child = false, config = policy) {
       }}};
   const previous = process.env.PI_HERDR_AGENTS_SESSION;
   if (child) process.env.PI_HERDR_AGENTS_SESSION = 'child'; else delete process.env.PI_HERDR_AGENTS_SESSION;
-  try { taskRouter({...h.pi, on(...[event,handler]) {if (event === 'session_shutdown') shutdown = handler;}, registerCommand:(name:string,cmd:RouteCommand) => commands.set(name,cmd)}, async () => { loads++; return config; }); }
+  try { taskRouter({...h.pi, on(...[event,handler]) {if (event === 'session_shutdown') shutdown = handler;}, registerCommand:(name:string,cmd:RouteCommand) => commands.set(name,cmd)}, async () => { loads++; return config; },async()=>()=>['off']); }
   finally { if (previous === undefined) delete process.env.PI_HERDR_AGENTS_SESSION; else process.env.PI_HERDR_AGENTS_SESSION = previous; }
   return {h,commands,ctx,notices,shutdown:() => shutdown(),loads:() => loads};
 }
@@ -82,9 +82,13 @@ test('already-cancelled headless request returns a command error before loading 
 });
 
 test('nonempty local scope excludes exact IDs outside it; RPC never opens a dialog', async () => {
-  const {commands,ctx}=setup();
+  const {commands,ctx,notices}=setup();
   ctx.ui.select=async()=>assert.fail('RPC must not ask');
-  await assert.rejects(commands.get('route')!.handler('review',{...ctx,mode:'rpc',scopedModels:[{model:{provider:'example',id:'other'}}]}),/ineligible-target/);
+  const scoped={...ctx,mode:'rpc',scopedModels:[{model:{provider:'example',id:'other'}}]};
+  await commands.get('route')!.handler('review',scoped);
+  assert.match(notices.join(' '),/review → unavailable/);
+  ctx.modelRegistry.classify=async()=>{throw Error('offline');};
+  await assert.rejects(commands.get('route')!.handler('review',scoped),/unavailable/);
 });
 
 test('legacy or invalid thinking reports the offending row before classification', async () => {
@@ -92,7 +96,7 @@ test('legacy or invalid thinking reports the offending row before classification
     const {ctx,h}=setup();
     const row={...policy.classes[0],id:'second',thinking:value};
     let cmd!:RouteCommand;
-    taskRouter({on(){},registerCommand:(_,command)=>{cmd=command;}},async()=>parseConfig({...policy,classes:[policy.classes[0],row]}));
+    taskRouter({on(){},registerCommand:(_,command)=>{cmd=command;}},async()=>parseConfig({...policy,classes:[policy.classes[0],row]}),async()=>()=>['off']);
     await assert.rejects(cmd.handler('private task',{...ctx,hasUI:false}),/classes\[1\]\.thinking/);
     assert.deepEqual(h.events,[]);
   }

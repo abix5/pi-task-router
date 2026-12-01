@@ -6,7 +6,9 @@ It does not intercept other tools or change their arguments.
 ## Preview a task
 
 In an operator session, run `/route review this migration`. Pi displays the
-chosen class and exact worker ID (for example `review → example/latest/review`).
+chosen class and eligible model/level (for example `review → example/latest/review · high`).
+The classifier can still choose a class whose target is unavailable in this session.
+In that case preview names the class but recommends no substitute.
 Preview sends the bounded task text to your configured classifier, so do not
 include anything you would not disclose to it. It does **not** send a worker
 prompt, launch a child or change your conversation’s model. `/route` without

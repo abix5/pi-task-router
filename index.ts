@@ -1,5 +1,5 @@
 import { loadConfig, type RouterConfig } from './src/config.ts';
-import { blocked, routeTask } from './src/route.ts';
+import { blocked, routeTask, type Registry } from './src/route.ts';
 
 import { operatorDialog, scopedRegistry, type RouterContext } from './src/context.ts';
 
@@ -14,7 +14,11 @@ async function ownerPolicy() {
   return loadConfig(getAgentDir());
 }
 
-export default function taskRouter(pi: Commands, readPolicy: () => Promise<RouterConfig> = ownerPolicy): void {
+async function hostLevels():Promise<Registry['supportedLevels']> {
+  return (await import('@earendil-works/pi-ai')).getSupportedThinkingLevels;
+}
+
+export default function taskRouter(pi: Commands, readPolicy: () => Promise<RouterConfig> = ownerPolicy, levels=hostLevels): void {
   let session = new AbortController();
   pi.on('session_shutdown', () => { session.abort(); session = new AbortController(); });
   pi.registerCommand('route', {
@@ -27,10 +31,10 @@ export default function taskRouter(pi: Commands, readPolicy: () => Promise<Route
       const lifetime = session.signal;
       const signal = ctx.signal ? AbortSignal.any([ctx.signal, lifetime]) : lifetime;
       const ask = operatorDialog(ctx);
-      const decision = await routeTask(readPolicy, task, scopedRegistry(ctx), signal, ask);
+      const decision = await routeTask(readPolicy, task, scopedRegistry(ctx, await levels()), signal, ask);
       if (lifetime.aborted) return; // never render into a replaced session
       const result = signal.aborted ? {ok:false, reason:'aborted'} as const : decision;
-      if (result.ok) show(`Preview: ${result.classId} → ${result.target}`);
+      if (result.ok) show(`Preview: ${result.classId} → ${result.target ? `${result.target.model} · ${result.target.thinking}` : `unavailable (${result.unavailableReason})`}`);
       else if (!ask) throw new Error(blocked(result)); // Pi emits a command error
       else show(blocked(result), 'error');
     },

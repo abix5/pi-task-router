@@ -26,7 +26,7 @@ test('decision sends only capped literal task and choices, never dereferences @f
   config.classifier.maxTaskChars = allowed.length;
   const h = offlineHarness('review');
   const scope = h.at('parent-1','call-1');
-  const registry = fakeRegistry([model('latest/review')]);
+  const registry = fakeRegistry([model('latest/review',{levels:['high']})]);
   const signal = new AbortController().signal;
   let calls = 0;
   const result = await decide(config, allowed + ' secret task suffix', async (input, sig, deadline) => {
@@ -37,13 +37,13 @@ test('decision sends only capped literal task and choices, never dereferences @f
   }, registry, signal);
   assert.equal(calls, 1);
   assert.deepEqual(h.events.map(e => e.data), [{task:allowed,criteria:{review:'Evaluate an existing change for defects',build:'Implement a change'}}]);
-  assert.deepEqual(registry.lookups, [['example','latest/review']]);
+  assert.deepEqual(registry.lookups, [['example','latest/review'],['example','build']]);
   assert.ok(result.ok);
   assert.equal(result.classId, 'review');
-  assert.equal(result.target, 'example/latest/review');
+  assert.deepEqual(result.target,{model:'example/latest/review',thinking:'high'});
   assert.equal(result.adapter, 'system-one');
   assert.deepEqual(result.evidence,{kind:'choice-only'});
-  assert.ok(result.elapsedMs >= 0);
+  assert.ok(result.elapsedMs!==null && result.elapsedMs >= 0);
   assert.doesNotMatch(JSON.stringify(result), /secret|assignment\.txt|outsider/);
   assert.ok(reads.every(spy => spy.mock.calls.every(c => String(c.arguments[0]) !== file)));
   assert.equal(h.count('worker') + h.count('quota'), 0);
@@ -55,8 +55,8 @@ test('direct exact target survives unchanged, without display-name or alias gues
   const registry = fakeRegistry([model('build')]);
   const r = await decide(c,'go',h.at('p','c').classifier,registry,new AbortController().signal);
   assert.ok(r.ok);
-  assert.equal(r.target,'example/build');
-  assert.deepEqual(registry.lookups,[['example','build']]);
+  assert.deepEqual(r.target,{model:'example/build',thinking:'off'});
+  assert.deepEqual(registry.lookups,[['example','latest/review'],['example','build']]);
 });
 
 for (const [name, candidate, reason] of [
@@ -67,8 +67,9 @@ for (const [name, candidate, reason] of [
   const h = offlineHarness();
   const registry = fakeRegistry([model('alternative'), ...(candidate ? [candidate] : [])]);
   const result = await decide(policy(),'secret prompt',h.at('parent','call').classifier,registry,new AbortController().signal);
-  assert.ok(!result.ok); assert.equal(result.reason,reason);
-  assert.deepEqual(registry.lookups,[['example','build']]);
+  assert.ok(result.ok && !result.selectedClassEligible); assert.equal(result.unavailableReason,reason);
+  assert.equal(result.target,null); assert.deepEqual(result.candidates,[]);
+  assert.deepEqual(registry.lookups,[['example','latest/review'],['example','build']]);
   assert.deepEqual(h.events.map(e=>e.kind), ['decision']);
 });
 
@@ -104,5 +105,27 @@ test('only recognized adapter failure reasons can become diagnostics', async () 
 test('exact ID is eligible despite differently cased catalog twin', async () => {
   const r=await decide(policy(),'go',offlineHarness().at('p','c').classifier,
     fakeRegistry([model('Build'),model('build')]),new AbortController().signal);
-  assert.ok(r.ok);assert.equal(r.target,'example/build');
+  assert.ok(r.ok);assert.deepEqual(r.target,{model:'example/build',thinking:'off'});
+});
+
+test('same scores and winner, locally distinct policy-ordered exact model/level candidates', async () => {
+  const c=policy();
+  c.classes.push({...c.classes[0]!,id:'quick',thinking:'low'},
+    {id:'case',description:'case matters',target:'example/Build',thinking:'off'},
+    {id:'unsupported',description:'requires max',target:'reviewer',thinking:'max'});
+  const byClass={build:.9,review:.07,case:.01,quick:.02,unsupported:0};
+  const classify=async()=>({classId:'review',evidence:{kind:'probabilities' as const,byClass}});
+  const all=[model('latest/review',{levels:['low','high']}),model('build')];
+  for(const [models,expected] of [
+    [all,[{classId:'review',model:'example/latest/review',thinking:'high'},{classId:'build',model:'example/build',thinking:'off'},
+       {classId:'quick',model:'example/latest/review',thinking:'low'}]],
+    [[model('build')],[{classId:'build',model:'example/build',thinking:'off'}]],
+    [[],[]],
+  ] as const) {
+    const r=await decide(c,'same task',classify,fakeRegistry([...models]),new AbortController().signal);
+    assert.ok(r.ok);assert.equal(r.classId,'review');assert.equal(r.why,c.classes[0]!.description);assert.deepEqual(r.evidence,{kind:'probabilities',byClass});
+    assert.deepEqual(r.candidates,expected);
+    assert.equal(r.selectedClassEligible,models===all);
+    assert.deepEqual(r.target,models===all ? {model:'example/latest/review',thinking:'high'} : null);
+  }
 });

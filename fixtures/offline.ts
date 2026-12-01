@@ -9,7 +9,7 @@ Socket.prototype.connect = denyNetwork;
 interface Scope { sessionId: string; callId: string }
 type Kind = 'parent' | 'worker' | 'decision' | 'model-change' | 'quota';
 type Event = Scope & { kind: Kind; data?: unknown };
-export interface FakeModel { provider: string; id: string; api: string; authenticated: boolean; type?: 'chat' | 'classifier'; available?: boolean }
+export interface FakeModel { provider: string; id: string; api: string; authenticated: boolean; type?: 'chat' | 'classifier'; available?: boolean; levels?: readonly string[] }
 
 export function fakeRegistry(models: FakeModel[]) {
   const lookups: [string, string][] = [];
@@ -22,6 +22,7 @@ export function fakeRegistry(models: FakeModel[]) {
     },
     getAll() { return models.filter(m => m.type !== 'classifier'); },
     getAvailable() { return models.filter(m => m.type !== 'classifier' && m.available !== false && m.authenticated); },
+    supportedLevels(model: FakeModel) { return model.levels ?? ['off']; },
     hasConfiguredAuth(model: FakeModel) { return model.authenticated; },
   };
 }
