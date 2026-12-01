@@ -2,7 +2,7 @@
 
 ## 1. Remove the rejected launch integration without losing generic safeguards
 
-- [ ] 1.1 Extract generic effective-scope filtering and interactive-only dialog detection, remove `tool_call`/prelaunch, Herdr child/env/provenance checks, host-specific normalized collision/pin checks, pairing dependencies, obsolete tests and README launch instructions. Preserve exact provider/id comparison. Verify: load without Herdr, in a marked child, and next to an unrelated spawn tool; its ordinary and `auto` arguments pass untouched with zero decisions or router setters; distinct exact IDs are not rejected for host CLI normalization.
+- [x] 1.1 Extract generic effective-scope filtering and interactive-only dialog detection, remove `tool_call`/prelaunch, Herdr child/env/provenance checks, host-specific normalized collision/pin checks, pairing dependencies, obsolete tests and README launch instructions. Preserve exact provider/id comparison. Verify: load without Herdr, in a marked child, and next to an unrelated spawn tool; its ordinary and `auto` arguments pass untouched with zero decisions or router setters; distinct exact IDs are not rejected for host CLI normalization.
 - [x] 1.2 Preserve the native registry transport's zero-retry and redirect-rejection contract. Verify: `tests/native-classifier.test.mjs` counts one real local POST after a 500 and refuses a redirect without contacting its destination.
 - [x] 1.3 Retain both upstream MIT permission notices and versioned public source acknowledgments. Verify: packaged notices match the originals (`notices/MODEL-ROUTER-LICENSE`, `notices/PI-LICENSE`); README cites the advisor and choice interfaces, not an endorsement.
 

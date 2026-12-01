@@ -99,3 +99,9 @@ test('only recognized adapter failure reasons can become diagnostics', async () 
     assert.equal(r.reason, expected);
   }
 });
+
+test('exact ID is eligible despite differently cased catalog twin', async () => {
+  const r=await decide(policy(),'go',offlineHarness().at('p','c').classifier,
+    fakeRegistry([model('Build'),model('build')]),new AbortController().signal);
+  assert.ok(r.ok);assert.equal(r.target,'example/build');
+});

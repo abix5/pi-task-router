@@ -22,7 +22,7 @@ function setup(child = false, config = policy) {
       }}};
   const previous = process.env.PI_HERDR_AGENTS_SESSION;
   if (child) process.env.PI_HERDR_AGENTS_SESSION = 'child'; else delete process.env.PI_HERDR_AGENTS_SESSION;
-  try { taskRouter({...h.pi, getAllTools:() => [], on(...[event,handler]) {if (event === 'session_shutdown') shutdown = handler;}, registerCommand:(name:string,cmd:RouteCommand) => commands.set(name,cmd)}, async () => { loads++; return config; }); }
+  try { taskRouter({...h.pi, on(...[event,handler]) {if (event === 'session_shutdown') shutdown = handler;}, registerCommand:(name:string,cmd:RouteCommand) => commands.set(name,cmd)}, async () => { loads++; return config; }); }
   finally { if (previous === undefined) delete process.env.PI_HERDR_AGENTS_SESSION; else process.env.PI_HERDR_AGENTS_SESSION = previous; }
   return {h,commands,ctx,notices,shutdown:() => shutdown(),loads:() => loads};
 }
@@ -42,8 +42,8 @@ test('empty preview explains usage without even loading settings', async () => {
   assert.match(notices.join('\n'), /Usage: \/route <task>/);
   assert.equal(loads(), 0); assert.deepEqual(h.events, []);
 });
-test('a marked child has no decision command', () => {
-  const {commands,loads} = setup(true); assert.equal(commands.size, 0); assert.equal(loads(), 0);
+test('a marked child loads the same command without classifying', () => {
+  const {commands,loads} = setup(true); assert.ok(commands.has('route')); assert.equal(loads(), 0);
 });
 
 test('preview timeout opens a reasoned dialog; dismissal never applies a target', async () => {
@@ -79,4 +79,10 @@ test('already-cancelled headless request returns a command error before loading 
   const {commands,ctx,loads} = setup();
   await assert.rejects(commands.get('route')!.handler('old task',{...ctx,hasUI:false,signal:AbortSignal.abort()}), /blocked: aborted/);
   assert.equal(loads(),0);
+});
+
+test('nonempty local scope excludes exact IDs outside it; RPC never opens a dialog', async () => {
+  const {commands,ctx}=setup();
+  ctx.ui.select=async()=>assert.fail('RPC must not ask');
+  await assert.rejects(commands.get('route')!.handler('review',{...ctx,mode:'rpc',scopedModels:[{model:{provider:'example',id:'other'}}]}),/ineligible-target/);
 });

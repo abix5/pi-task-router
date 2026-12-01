@@ -1,6 +1,6 @@
-import {existsSync, readFileSync, realpathSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, copyFileSync, chmodSync} from 'node:fs';
+import {existsSync, readFileSync, realpathSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, copyFileSync} from 'node:fs';
 import {join, dirname, resolve, delimiter} from 'node:path';
-import {homedir, tmpdir} from 'node:os';
+import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
 import {spawnSync,execFileSync} from 'node:child_process';
 import assert from 'node:assert/strict';
@@ -27,26 +27,8 @@ export function harness(t, {tarball}={}) {
   // no wrapper importing the checkout can mask a missing packaged entry.
   const router=tarball?routerRoot:join(home,'observed-router.ts');
   if(!tarball) writeFileSync(router,`import load from ${source(join(routerRoot,'index.ts'))};\nexport default pi => load(new Proxy(pi,{get(o,k){if(k==='setModel')return (...args)=>{record('setter');return o.setModel(...args)};return o[k]}}));`);
-  // The fake surface runs Herdr's own quoted command in a PATH containing only
-  // this Pi fixture. Never resolve a real terminal host or inherit credentials.
-  const bin=join(home,'bin');mkdirSync(bin);env.PATH=bin;
-  const shQuote=s=>"'"+s.replaceAll("'", "'\\''")+"'";
-  const worker=join(bin,'pi');
-  writeFileSync(worker,'#!/bin/sh\nif [ -n "$CAPTURE_CHILD" ]; then exec '+[process.execPath,'--require',join(here,'offline.cjs'),join(here,'capture-child.cjs')].map(shQuote).join(' ')+' "$@"; fi\nexec '+[process.execPath,'--require',join(here,'offline.cjs'),cli,'-ne','-e',provider,'-e',router,'-p'].map(shQuote).join(' ')+' "$@"\n');
-  chmodSync(worker,0o700);
-  function herdr() {
-    const pkg=process.env.PI_TEST_HERDR || join(homedir(),'.pi/agent/npm/node_modules/pi-herdr-agents');
-    const manifest=JSON.parse(readFileSync(join(pkg,'package.json')));
-    assert.equal(manifest.version,'3.12.1');
-    const rel='pi-extension/subagents/index.ts', wrapper=join(home,'host',rel);
-    mkdirSync(dirname(wrapper),{recursive:true});
-    writeFileSync(join(home,'host/package.json'),JSON.stringify(manifest));
-    // Use Pi's real file loader/source metadata, not a forged getAllTools result.
-    writeFileSync(wrapper,`import load from ${source(join(pkg,rel))}; import {infrastructure} from ${source(join(here,'host.mjs'))};\nexport default pi=>load(new Proxy(pi,{get(o,k){if(k!=='registerTool')return o[k];return t=>o.registerTool(t.name!=='subagent'?t:{...t,execute(id,p,...args){record('host',{model:p.model});return t.execute(id,p,...args)}})}}),{infrastructure});`);
-    return wrapper;
-  }
-  function cliArgs(args,{adapter=true,host,extraEnv={}}={}) {
-    return {args:['--require',join(here,'offline.cjs'),cli,'-ne','-e',provider,...(adapter?['-e',router]:[]),...(host?['-e',host]:[]),...args],options:{cwd:home,env:{...env,...extraEnv},encoding:'utf8'}};
+  function cliArgs(args,{adapter=true,extraEnv={}}={}) {
+    return {args:['--require',join(here,'offline.cjs'),cli,'-ne','-e',provider,...(adapter?['-e',router]:[]),...args],options:{cwd:home,env:{...env,...extraEnv},encoding:'utf8'}};
   }
   function run(args, opts) {
     const command=cliArgs(args,opts);
@@ -62,5 +44,5 @@ export function harness(t, {tarball}={}) {
     const p=spawnSync(python,[join(here,'drive_tui.py'),mode,process.execPath,...spec.args],{...spec.options,timeout:30000});
     assert.equal(p.status,0,`${p.error??''} ${p.stderr}`);
   }
-  return {home,agent,herdr,run,tty,cliArgs,events:()=>readFileSync(trace,'utf8').trim().split('\n').filter(Boolean).map(s=>JSON.parse(s))};
+  return {home,agent,run,tty,cliArgs,events:()=>readFileSync(trace,'utf8').trim().split('\n').filter(Boolean).map(s=>JSON.parse(s))};
 }

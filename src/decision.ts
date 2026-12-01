@@ -33,7 +33,6 @@ type Model = { provider: string; id: string; api: string; type?: string };
 export interface ChatRegistry<M extends Model = Model> {
   find(provider: string, id: string): M | undefined;
   hasConfiguredAuth(model: M): boolean;
-  getAll(): readonly M[];
   getAvailable(): readonly M[];
 }
 type Selection = {ok: true; classId: string; target: string}
@@ -53,15 +52,6 @@ export function resolveTarget<M extends Model>(config: RouterConfig, label: unkn
     if (!model || model.provider !== provider || model.id !== id || (model.type ?? 'chat') !== 'chat' || model.api === 'pi-virtual') {
       return {ok:false, reason:'ineligible-target', ...selected};
     }
-    // Pi 1.7.0 resolves --model across its entire catalog, matching provider
-    // prefixes and ids case-insensitively. Do not rely on registration order.
-    const folded = target.toLowerCase(), prefix = provider.toLowerCase();
-    const collision = registry.getAll().some(m => {
-      const p = m.provider.trim().toLowerCase();
-      if (p === prefix) return m.provider !== provider || (m.id !== id && m.id.toLowerCase() === id.toLowerCase());
-      return p.length > prefix.length && folded.startsWith(`${p}/`);
-    });
-    if (collision) return {ok:false, reason:'ineligible-target', ...selected};
     if (!registry.hasConfiguredAuth(model)) return {ok:false, reason:'auth', ...selected};
     if (!registry.getAvailable().some(m => m.provider === provider && m.id === id)) {
       return {ok:false, reason:'ineligible-target', ...selected};

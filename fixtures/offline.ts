@@ -2,12 +2,6 @@
 // transport: a missing fake must fail the test, not send a real request.
 import { Socket } from 'node:net';
 
-// A test launched by a real Herdr worker still starts its unit fixtures as a
-// parent. Individual child tests install exactly one marker at a time.
-for (const key of Object.keys(process.env)) {
-  if (key === 'PI_HERDR_AGENTS_SESSION' || key.startsWith('PI_SUBAGENT_')) delete process.env[key];
-}
-
 const denyNetwork = (): never => { throw new Error('test network disabled'); };
 globalThis.fetch = async () => denyNetwork();
 Socket.prototype.connect = denyNetwork;

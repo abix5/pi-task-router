@@ -1,8 +1,7 @@
 # pi-task-router
 
-Pi extension for selecting a model **before a new task starts**. It does not
-switch the current session’s model. Preview a decision with `/route`, or opt a
-fresh Herdr spawn into parent-side routing.
+Pi extension for previewing a model recommendation in the requesting session.
+It does not intercept other tools or change their arguments.
 
 ## Preview a task
 
@@ -25,44 +24,6 @@ without retrying. No path silently picks another worker.
 stderr, leaves stdout empty, and still exits **0**: Pi catches extension
 command errors. Exit status is not evidence that a worker was selected or
 launched. `/route` is a human preview only.
-
-## Opt in a parent launch
-
-The adapter targets Pi **1.7.0** and the `subagent` tool registered by
-**pi-herdr-agents 3.12.1**. Load both extensions in the **parent**, configure
-the class map below, and try `/route` before changing a spawn site. No Herdr
-configuration or child extension setup is required. The opt-in is the exact
-string `auto`, not a Herdr model ID or a new default. For example, pass these
-arguments to `subagent`:
-
-```json
-{"name":"migration-review","task":"Review this migration","fork":false,"model":"auto","thinking":"high","tools":"read,grep"}
-```
-
-Use a bare, nonpersistent child with explicit `fork: false`. The adapter
-checks which extension registered the tool. A named role can carry its own
-model, persistence or session mode; this adapter cannot verify those defaults,
-so use ordinary Herdr selection for named roles. A fork, unknown mode, or
-persistent-only request with the sentinel blocks before classification.
-
-**Pin boundary:** the parent refuses IDs that collide under Pi’s case-insensitive
-CLI lookup in its registry. Herdr receives the exact string, but Pi resolves
-`--model` again in the child. If a different cwd, worktree or extension changes
-the child catalog, Pi can select a fuzzy match instead. Herdr 3.12.1 has no
-per-call metadata to distinguish router pins from ordinary launches in the child.
-Do not rely on this pairing to enforce exact worker identity across catalogs.
-
-On success Herdr receives one exact ID **before launch**. The parent edits only
-`model`; thinking, tools, cwd and managed worktree arguments stay as supplied.
-Omitted models, explicit IDs, `task:` selectors and fallback lists retain their
-native behavior (including Herdr’s worktree list restriction). Resume and send
-are never routed. Failure, cancellation or parent replacement does not authorize
-a launch. A worker/provider error after handoff does not trigger reclassification.
-
-**Rollback:** first remove `model: "auto"` from all spawn sites (omit `model`
-or supply a Herdr selection), then disable the router. Herdr 3.12.1’s model
-resolver rejects an unresolved `auto`; it does not mean “use the parent model”.
-No existing session, default or worktree needs conversion.
 
 ## Owner configuration
 
@@ -107,12 +68,8 @@ ordinary Pi startup does not need a config.
 With Node 24+, run `npm ci`, `npm run typecheck`, then `npm test`. The unit
 suite alone (`node --experimental-strip-types --test tests/*.test.ts`) needs
 no host installation. The full offline suite also uses an installed Pi 1.7.0
-CLI, pi-herdr-agents 3.12.1, and a POSIX host with Python 3 and `tar`.
-Set `PI_TEST_CLI` to the Pi executable and `PI_TEST_HERDR` to the Herdr
-package directory if they are not on `PATH` and under the default Pi npm
-installation, respectively. Acceptance tests use temporary homes, fake chat
-and classification, and an in-process fake terminal host; no service keys,
-real Herdr pane or running Herdr instance are required. The package smoke
+CLI (set `PI_TEST_CLI` if not on `PATH`) and a POSIX host with Python 3 and
+`tar`. Acceptance tests use temporary homes and fake providers. The package smoke
 runs `npm pack --offline` and loads the extracted package in isolated Pi.
 
 ### Pi typed registry classifier

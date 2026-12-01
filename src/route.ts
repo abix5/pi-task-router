@@ -22,18 +22,14 @@ export function blocked(result: Extract<Outcome,{ok:false}>) {
 
 /** One invocation owns its policy snapshot and retry budget. No dispatch authority here. */
 export async function routeTask(readPolicy: () => Promise<RouterConfig>, task:string, registry:Registry,
-  signal:AbortSignal, ask?:Ask,
-  handoff?: (config:RouterConfig, decision:Extract<Decision,{ok:true}>) => Outcome): Promise<Outcome> {
+  signal:AbortSignal, ask?:Ask): Promise<Outcome> {
   const aborted = {ok:false,reason:'aborted'} as const;
   let config:RouterConfig | undefined;
   try { config = await whileLive(signal, readPolicy); } catch { /* No trusted retry budget. */ }
   let retries = config?.onFailure.maxUserRetries ?? 0;
   while (!signal.aborted) {
-    let result:Outcome = config ? await attempt(config, task, registry, signal) : {ok:false,reason:'config'};
+    const result:Outcome = config ? await attempt(config, task, registry, signal) : {ok:false,reason:'config'};
     if (signal.aborted) return aborted;
-    // A launch may lose eligibility between class resolution and handoff. Its
-    // synchronous commit participates in this same request's manual retry budget.
-    if (config && result.ok && handoff) result = handoff(config, result);
     if (result.ok || result.reason === 'aborted' || !ask) return result;
     const options = retries > 0 ? ['Retry','Cancel'] : ['Cancel'];
     const timeout = 60_000;
