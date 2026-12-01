@@ -9,6 +9,13 @@ export default function fakeProvider(pi) {
     });
     pi.registerCommand('fixture-release-selection',{handler:()=>release?.()});
   }
+  if(process.env.HOLD_LEVEL){
+    let release;
+    pi.on('thinking_level_select',async e=>{
+      if(e.level===process.env.HOLD_LEVEL)await new Promise(r=>{release=r;record('level-wait');});
+    });
+    pi.registerCommand('fixture-release-level',{handler:()=>release?.()});
+  }
   let releaseStream;
   pi.registerCommand('fixture-release-stream',{handler:()=>releaseStream?.()});
   globalThis.fetch = globalThis.fixtureFetch;

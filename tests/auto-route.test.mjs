@@ -104,3 +104,38 @@ test('concurrent writes to the identical ID without provable provenance fail clo
   assert.match(ended.messages.at(-1).errorMessage,/check your model and thinking level/);
   assert.deepEqual(h.events().filter(e=>e.kind==='chat'),[]);assert.doesNotMatch(p.stderr(),/your choice kept/);
 });
+
+for(const holdLevel of [false,true])test(`thinking-only edit wins while router model observer waits (level observer held: ${holdLevel})`,async t=>{
+  const h=harness(t),p=rpc(t,h,['--model',auto],{extraEnv:{HOLD_SELECTION:'latest/review',...(holdLevel?{HOLD_LEVEL:'low'}:{})}});
+  const run=p.prompt('must not dispatch at the router level');
+  await until(()=>h.events().some(e=>e.kind==='select-wait'),'router model is live');
+  assert.equal((await p.send('get_state')).model.id,'latest/review');
+  await p.send('set_thinking_level',{level:'low'});
+  if(holdLevel)await until(()=>h.events().some(e=>e.kind==='level-wait'),'earlier thinking observer held');
+  assert.equal((await p.send('get_state')).thinkingLevel,'low');
+  await p.send('prompt',{message:'/fixture-release-selection'});const ended=await run;
+  if(holdLevel)await p.send('prompt',{message:'/fixture-release-level'});
+  assert.match(ended.messages.at(-1).errorMessage??'',/selection changed during routing; your choice kept/);
+  assert.deepEqual(h.events().filter(e=>e.kind==='chat'),[]);
+  const s=await p.send('get_state');assert.deepEqual([s.model.id,s.thinkingLevel],['latest/review','low']);
+  const entries=(await p.send('get_entries')).entries;
+  assert.equal(entries.filter(e=>e.type==='thinking_level_change').at(-1).thinkingLevel,'low');
+  assert.match(p.stderr(),/Auto · failed.*your choice kept/);
+  await p.prompt('fresh on my level');
+  assert.deepEqual(h.events().filter(e=>e.kind==='decision').map(e=>e.task),['must not dispatch at the router level']);
+  assert.deepEqual(h.events().filter(e=>e.kind==='chat').map(e=>[e.task[0].text,e.thinking]),[['fresh on my level','low']]);
+});
+
+test('Pi’s per-model switch default is not an operator edit; a later edit back to that default is',async t=>{
+  const h=harness(t),file=join(h.agent,'settings.json'),settings=JSON.parse(readFileSync(file));
+  settings.modelThinkingLevels={'example/latest/review':'medium'};writeFileSync(file,JSON.stringify(settings));
+  const p=rpc(t,h,['--model',auto]);await p.prompt('ordinary switch');await p.close();
+  assert.deepEqual(h.events().filter(e=>e.kind==='chat').map(e=>e.thinking),['high']);
+  const offset=h.events().length,q=rpc(t,h,['--model',auto],{extraEnv:{HOLD_SELECTION:'latest/review'}});
+  const run=q.prompt('no worker after explicit level changes');await until(()=>h.events().some(e=>e.kind==='select-wait'),'model observer held');
+  assert.equal((await q.send('get_state')).thinkingLevel,'medium');
+  for(const level of ['low','medium'])await q.send('set_thinking_level',{level});
+  await q.send('prompt',{message:'/fixture-release-selection'});const ended=await run;
+  assert.match(ended.messages.at(-1).errorMessage,/your choice kept/);
+  assert.equal((await q.send('get_state')).thinkingLevel,'medium');assert.deepEqual(h.events().slice(offset).filter(e=>e.kind==='chat'),[]);
+});

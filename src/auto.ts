@@ -4,7 +4,7 @@ import type {Setters} from './apply.ts';
 import type {RouterContext} from './context.ts';
 import type {Model} from './decision.ts';
 
-import {changesSince,concurrentSelection,type Journal,type Selected} from './selection.ts';
+import {changesSince,concurrentSelection,type Journal,type Selected,type ModelWrite} from './selection.ts';
 export type LiveContext=RouterContext & {model?:Model;abort():void;sessionManager:Journal & {getSessionId():string}};
 type Request={reason:string;signal?:AbortSignal};
 export type Pair={model:Model;thinkingLevel:string};
@@ -14,7 +14,7 @@ type AutoHost=Setters & {
   on(event:'input',handler:(e:Input,ctx:LiveContext)=>{action:'transform';text:string;images:unknown[]}|{action:'handled'}|void):void;
   on(event:'before_agent_start',handler:(e:{messageType:string;images?:unknown[]},ctx:LiveContext)=>void):void;
   on(event:'model_select',handler:(e:{model:Model},ctx:LiveContext)=>void):void;
-  on(event:'thinking_level_select',handler:(e:{level:ThinkingLevel},ctx:LiveContext)=>void):void;
+  on(event:'thinking_level_select',handler:(e:{level:ThinkingLevel;previousLevel:ThinkingLevel},ctx:LiveContext)=>void):void;
   on(event:'session_shutdown'|'session_tree'|'agent_end',handler:()=>void):void;
 };
 const isAuto=(ctx:LiveContext)=>ctx.model?.provider==='pi-task-router' && ctx.model.id==='auto';
@@ -26,18 +26,25 @@ export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,s
   const captured=new WeakSet<unknown[]>();
   // Attribute model_select to the setter that caused it, not to whichever
   // model ID happened to be expected when asynchronous auth finished.
-  const writing=new AsyncLocalStorage<Model>();
+  const writing=new AsyncLocalStorage<ModelWrite>();
   let choice:Selected|undefined;
   let lifetime={};
   function invalidate(){generation.abort();generation=new AbortController();pending=undefined;active=undefined;}
   pi.on('model_select',(e)=>{
-    if(writing.getStore()===e.model)return;
+    if(writing.getStore()?.model===e.model)return;
     choice={model:e.model,level:pi.getThinkingLevel()};
     invalidate();
   });
   pi.on('thinking_level_select',(e,ctx)=>{
-    if(!writing.getStore() && choice && ctx.model?.provider===choice.model.provider && ctx.model.id===choice.model.id)
-      choice={...choice,level:e.level};
+    const owner=writing.getStore();
+    if(owner){
+      // Pi calls its implicit level setter synchronously inside setModel. Its
+      // notification inherits this particular write, not a concurrent RPC's.
+      owner.levelChange??={from:e.previousLevel,to:e.level};
+    }else if(ctx.model && pi.getThinkingLevel()===e.level){
+      choice={model:ctx.model,level:e.level};
+      invalidate();
+    }
   });
   for(const event of ['session_shutdown','session_tree'] as const) pi.on(event,()=>{lifetime={};choice=undefined;invalidate();});
   pi.on('agent_end',()=>{active=undefined;});
@@ -91,19 +98,25 @@ export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,s
       let uncertain=false;
       const write=async(m:Model)=>{
         const anchor=journal.getLeafId(), initial={model:ctx.model!,level:pi.getThinkingLevel()};
-        if(!await writing.run(m,()=>pi.setModel(m)))return false;
-        if(!sameSession())throw Error('Auto: session changed');
-        try {
-          const other=concurrentSelection(changesSince(journal,anchor),initial,m,(p,id)=>ctx.modelRegistry.find(p,id));
-          if(other){choice=other;invalidate();}
-        }catch(e){uncertain=true;throw e;}
-        return true;
+        const owner:ModelWrite={model:m};
+        if(!await writing.run(owner,()=>pi.setModel(m)))return;
+        // Reconcile in the caller, immediately before its next synchronous
+        // write, not before a promise handoff that could let another edit in.
+        return ()=>{
+          if(!sameSession())throw Error('Auto: session changed');
+          try {
+            const other=concurrentSelection(changesSince(journal,anchor),initial,owner,(p,id)=>ctx.modelRegistry.find(p,id));
+            if(other){choice=other;invalidate();}
+          }catch(e){uncertain=true;throw e;}
+        };
       };
       const selected=(m:Model)=>ctx.model?.provider===m.provider && ctx.model?.id===m.id;
       try {
-        if(!await write(target))throw Error('Auto: model switch rejected');
+        const reconcile=await write(target);
+        if(!reconcile)throw Error('Auto: model switch rejected');
+        reconcile();
         signal.throwIfAborted();
-        writing.run(target,verify); // includes level setter and the effective-pair check
+        writing.run({model:target},verify); // includes level setter and the effective-pair check
       } catch(error) {
         if(!sameSession() || uncertain)throw error;
         // A non-cancellable host setter can leave a partial model/level change.
@@ -112,10 +125,14 @@ export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,s
         do {
           observed=choice;
           const restore=observed && observed!==before ? observed : original;
-          if(!selected(restore.model) && !await write(restore.model))throw Error('Auto: could not restore selection');
+          if(!selected(restore.model)){
+            const reconcile=await write(restore.model);
+            if(!reconcile)throw Error('Auto: could not restore selection');
+            reconcile();
+          }
           if(!sameSession())throw error;
           if(choice!==observed)continue;
-          if(pi.getThinkingLevel()!==restore.level)writing.run(restore.model,()=>pi.setThinkingLevel(restore.level));
+          if(pi.getThinkingLevel()!==restore.level)writing.run({model:restore.model},()=>pi.setThinkingLevel(restore.level));
           if(!selected(restore.model) || pi.getThinkingLevel()!==restore.level)throw Error('Auto: could not restore selection');
         } while(choice!==observed);
         if(choice!==before)throw Error('selection changed during routing; your choice kept');

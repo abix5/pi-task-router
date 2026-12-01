@@ -57,7 +57,7 @@ records the outcome. Selecting auto again opts in for the next new task only.
 While Pi 1.7.0 is streaming, an auto-selected steer or follow-up cannot be
 matched safely to its later worker request. It is **not queued**; submit it
 after the current run finishes. Nothing is replayed automatically.
-If you change models during routing, your newer selection wins and the stale
+If you change the model or its thinking level during routing, your newer selection wins and the stale
 request is not sent. If Pi records competing writes to the same model ID and
 the correct level cannot be verified, the router blocks the request and asks
 you to check your model and level. Global defaults are not changed.

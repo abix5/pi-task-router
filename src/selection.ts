@@ -18,24 +18,37 @@ export function changesSince(j:Journal,anchor:string|null){
   return changes.reverse();
 }
 
-// Remove the one model write made by our awaited setter. All remaining model
-// writes are authoritative external selections, even if model_select is held.
-export function concurrentSelection(changes:Entry[],initial:Selected,requested:Model,find:(p:string,id:string)=>Model|undefined):Selected|undefined{
-  const writes:{provider:string;id:string;level:ThinkingLevel}[]=[];
-  let level=initial.level;
+// setModel writes the model and may immediately write its implicit default
+// level. Only that first transition, attested by this setter's async context,
+// is ours. A later level edit is a selection of the then-live model AND level.
+export type ModelWrite={model:Model;levelChange?:{from:ThinkingLevel;to:ThinkingLevel}};
+export function concurrentSelection(changes:Entry[],initial:Selected,owner:ModelWrite,find:(p:string,id:string)=>Model|undefined):Selected|undefined{
+  const own=(e:Entry)=>e.type==='model_change' && e.provider===owner.model.provider && e.modelId===owner.model.id;
+  if(changes.filter(own).length!==1)throw new UncertainSelection();
+  let current={provider:initial.model.provider,id:initial.model.id,level:initial.level};
+  let latest:typeof current|undefined, afterOwn=false, ambiguous=false;
   for(const entry of changes){
-    if(entry.type==='thinking_level_change' && entry.thinkingLevel){
-      level=entry.thinkingLevel;
-      if(writes.length)writes[writes.length-1]!.level=level;
-    }else if(entry.provider && entry.modelId)writes.push({provider:entry.provider,id:entry.modelId,level});
+    if(entry.type==='model_change' && entry.provider && entry.modelId){
+      current={provider:entry.provider,id:entry.modelId,level:current.level};
+      afterOwn=own(entry);
+      if(!afterOwn){latest=current;ambiguous=false;}
+    }else if(entry.thinkingLevel){
+      const level=entry.thinkingLevel;
+      const implicit=afterOwn && owner.levelChange?.from===current.level && owner.levelChange.to===level;
+      current={...current,level};
+      if(!implicit){
+        // If a listener held even our default-level notification, never guess
+        // that this transition is safe to overwrite. Two competing model IDs
+        // and no proven last writer cannot authorize repair of either model.
+        ambiguous=afterOwn && !owner.levelChange && !!latest && (latest.provider!==current.provider || latest.id!==current.id);
+        latest=current;
+      }
+      afterOwn=false;
+    }
   }
-  const own=writes.filter(w=>w.provider===requested.provider && w.id===requested.id);
-  if(own.length===1 && writes.length===1)return;
-  // Repeated same-ID writes cannot be attributed from an ordered list of IDs.
-  // Do not guess a thinking level, restore an arbitrary pair or release a worker.
-  if(own.length!==1)throw new UncertainSelection();
-  const external=writes.filter(w=>w!==own[0]).at(-1)!;
-  const model=find(external.provider,external.id);
+  if(!latest)return;
+  if(ambiguous)throw new UncertainSelection();
+  const model=find(latest.provider,latest.id);
   if(!model)throw new UncertainSelection();
-  return {model,level:external.level};
+  return {model,level:latest.level};
 }
