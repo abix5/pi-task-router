@@ -1,9 +1,9 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {existsSync} from 'node:fs';
+import {existsSync,readFileSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {harness} from '../fixtures/acceptance/harness.mjs';
-import {rpc} from '../fixtures/acceptance/rpc.mjs';
+import {rpc,until} from '../fixtures/acceptance/rpc.mjs';
 
 function counts(events,chat=[]) {
   assert.deepEqual(events.filter(e=>['decision','setter','launch'].includes(e.kind)),[]);
@@ -66,4 +66,21 @@ test('a resumed Herdr child cannot classify even if preview is requested',async 
   const {commands}=await child.send('get_commands');
   if(commands.some(cmd=>cmd.name==='route')) await child.send('prompt',{message:'/route review resumed child'});
   assert.deepEqual(h.events().filter(e=>e.kind==='decision'),[], 'a child must not classify');
+  assert.ok(!commands.some(cmd=>cmd.name==='route'), 'a child must not register the preview');
+});
+
+test('subagent_send reuses the same live persistent specialist and model',async t=>{
+  const h=harness(t),p=rpc(t,h,[],{host:h.herdr(),extraEnv:{CAPTURE_CHILD:'1'}});
+  await p.prompt(call('subagent',{name:'specialist',task:'first request',model:'example/build',fork:false,persistent:true}));
+  const launch=h.events().find(e=>e.kind==='childInvocation');assert.ok(launch);
+  const args=launch.args.slice(),input=args.pop();assert.ok(input.startsWith('@'));
+  const child=rpc(t,h,args,{extraEnv:launch.env});await child.prompt(readFileSync(input.slice(1),'utf8'));
+  await until(()=>p.events.some(e=>e.type==='message_end' && e.message?.role==='custom' && e.message.content.includes('is idle and accepting subagent_send')),'parent sees idle specialist');
+  await p.prompt(call('subagent_send',{name:'specialist',message:'second request'}));
+  assert.match(h.events().find(e=>e.kind==='result'&&e.tool==='subagent_send').text,/dispatched/);
+  await until(()=>child.events.filter(e=>e.type==='agent_end').length===2,'second specialist run');
+  const events=h.events();assert.equal(events.filter(e=>e.kind==='pane').length,1);
+  assert.equal(events.filter(e=>e.kind==='start'&&e.role==='child').length,1);
+  assert.deepEqual(events.filter(e=>e.kind==='chat'&&e.role==='child').map(e=>e.model),['build','build']);
+  assert.deepEqual(events.filter(e=>['decision','setter'].includes(e.kind)),[]);
 });
