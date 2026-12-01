@@ -163,3 +163,9 @@ redirects, or treats a reply as a worker model name.
   demonstrates a bounded choice question with named criteria. Here the answer
   names a local task class; there is no virtual model, post-edit switch, or
   default worker on failure. [Upstream MIT notice](notices/PI-LICENSE).
+
+Select automatic routing with `pi --model pi-task-router/auto "your task"`, or type
+`/model pi-task-router/auto` in an existing session before sending the next task.
+The qualified model must be installed in the Pi session doing the work. Selecting
+it, loading history, or switching away without submitting a user task does not
+classify anything. `/route <task>` remains a preview, not an automatic switch.

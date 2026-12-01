@@ -1,3 +1,4 @@
+import {registerAuto} from './src/auto.ts';
 import { loadConfig, type RouterConfig } from './src/config.ts';
 import { advisoryReport, reportEntry, type AdvisoryMode, type Report } from './src/report.ts';
 import { blocked, routeTask, type Registry } from './src/route.ts';
@@ -27,7 +28,8 @@ async function hostLevels():Promise<Registry['supportedLevels']> {
   return (await import('@earendil-works/pi-ai')).getSupportedThinkingLevels;
 }
 
-export default async function taskRouter(pi:Commands, layout=()=>import('@earendil-works/pi-tui')) {
+export default async function taskRouter(pi:Commands & Parameters<typeof registerAuto>[0], layout=()=>import('@earendil-works/pi-tui')) {
+  registerAuto(pi,async()=>{throw Error('Auto route unavailable');});
   registerRouter(pi,ownerPolicy,hostLevels,await layout());
 }
 export function registerRouter(pi: Commands, readPolicy: () => Promise<RouterConfig>, levels:typeof hostLevels,tui:Layout): void {
