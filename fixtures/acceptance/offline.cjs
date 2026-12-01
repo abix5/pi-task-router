@@ -8,6 +8,13 @@ syncBuiltinESMExports();
 globalThis.record = (kind, data = {}) => appendFileSync(process.env.TRACE, JSON.stringify({kind, role:process.env.PI_SUBAGENT_SESSION ? 'child' : 'parent', ...data})+'\n');
 globalThis.fetch = globalThis.fixtureFetch = async (url, opts) => {
   if (String(url) !== 'https://classifier.example/v1/systemone') return deny();
-  record('decision', {task:JSON.parse(opts.body).state.task});
-  return Response.json({answers:{class:{type:'choice', choice:'review'}}});
+  record('decision', {task:JSON.parse(opts.body).state.task,redirect:opts.redirect});
+  if (process.env.NATIVE_CLASSIFIER==='redirect') {
+    if (opts.redirect==='error') throw Error('redirect refused by fixture transport');
+    record('followedRedirect');
+  }
+  if (process.env.NATIVE_CLASSIFIER==='500' && !globalThis.firstAttempt) {
+    globalThis.firstAttempt=true; return Response.json({error:'offline 500'},{status:500});
+  }
+  return Response.json({answers:{class:{type:'choice', choice:'review',probabilities:{review:1},confidence:1}}});
 };

@@ -2,6 +2,7 @@ import {createAssistantMessageEventStream} from '@earendil-works/pi-ai';
 
 export default function fakeProvider(pi) {
   globalThis.fetch = globalThis.fixtureFetch;
+  if (process.env.NATIVE_CLASSIFIER) pi.registerProvider('typesafe',{baseUrl:'https://classifier.example/v1',apiKey:'offline-fixture'});
   const cost = {input:0,output:0,cacheRead:0,cacheWrite:0};
   pi.registerProvider('example', {
     baseUrl:'https://chat.invalid', apiKey:'offline-fixture', api:'offline-chat',

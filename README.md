@@ -118,7 +118,10 @@ To use a classifier registered in Pi, replace the example's `classifier` with:
 ```
 
 This selects a **classifier**, not a chat model. Pi resolves its credentials;
-only a completed choice matching a configured class is accepted.
+only a completed choice matching a configured class is accepted. For Pi 1.7.0’s
+native classifier, each call disables automatic retries and supplies a fetch
+that refuses redirects. Custom registry providers are trusted extension code:
+use only providers that honor these per-call options, or use a direct adapter.
 
 ### System One endpoint
 
