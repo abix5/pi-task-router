@@ -1,5 +1,49 @@
 # pi-task-router
 
-Pi extension that picks the model for a new task by asking a configurable classifier (decision) model. Provider-agnostic. MIT.
+Pi extension for selecting a model **before a new task starts**. It does not
+switch the current session’s model. In development: this first slice contains
+the configuration and decision core, not the command or Herdr integration.
 
-Status: design (see `openspec/changes/`).
+## Owner configuration
+
+Start with [`examples/task-router.json`](examples/task-router.json). Copy it to
+`task-router.json` in your **user Pi agent directory** (normally
+`~/.pi/agent/task-router.json`). Replace the illustrative classifier and worker
+IDs with your own. There is no built-in service, class list, or worker default.
+The loader takes a new snapshot on request, never searches the current project,
+and does not probe an endpoint. Missing/invalid settings fail the decision;
+ordinary Pi startup does not need a config.
+
+- `version`: `1`. Unknown fields are rejected, including plaintext API key fields.
+- `classes`: a nonempty array. Each row has a unique `id`, a nonblank
+  `description` for the classifier, and one `target`. Use letters, digits,
+  dots, underscores or hyphens for class IDs and local alias names.
+- `target`: an exact `provider/model` (everything after the first slash is the
+  model ID), or a name in the optional `aliases` object. An alias maps directly
+  to an exact ID; no chains or shortlists. For example `reviewer` in the sample
+  maps to `example/latest/review`. Provider-published aliases are pinned by ID,
+  not by upstream deployment.
+- `classifier`: all protocols require integer `timeoutMs` (1–120000) and
+  `maxTaskChars` (1–65536). Choose **one** protocol and its own fields:
+
+  | `protocol` | Other fields |
+  | --- | --- |
+  | `pi-registry` | `ref`: exact registered classifier `provider/id`. Credentials come from Pi. |
+  | `system-one` | `endpoint`, `model`, `response`: `strict-pi` or `choice-only`; optional `apiKeyEnv`. |
+  | `openai-chat-json` | `endpoint`, `model`, `output`: `json-schema` or `json-object`; optional `apiKeyEnv`. |
+
+  Remote endpoints are full URLs, not base URLs. Use HTTPS, or HTTP to
+  `localhost`, `127.0.0.1` or `[::1]` for local deployments. URL credentials,
+  queries and fragments are not accepted. `apiKeyEnv` refers to an environment
+  variable by name; never put key material in the file. Only configure a
+  classifier you trust: the task text itself may contain sensitive information,
+  even for a preview. References like `@file` remain text, not file contents.
+- `onFailure`: `interactive: "ask"`, `unattended: "block"`, integer
+  `maxUserRetries` (0–3). No automatic retry or fallback model.
+- `quota`: omit or set `{"enabled": false}`. No quota service is consulted.
+
+## Development
+
+Node 24+, `npm ci`, `npm run typecheck`, `npm test`. The Node tests run offline
+using fixture registries, classifiers and workers; no service credentials or
+Herdr installation are needed.
