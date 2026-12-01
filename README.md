@@ -20,6 +20,12 @@ Dismissal also cancels. Once the configured retry budget is spent, only
 RPC (even with UI methods), print, JSON and unknown modes report a reason
 without retrying. No path silently picks another worker.
 
+**Print mode is not a scripting status API.** On Pi 1.7.0 a failed
+`pi -p '/route …'` writes an extension error with the blocking reason to
+stderr, leaves stdout empty, and still exits **0**: Pi catches extension
+command errors. Exit status is not evidence that a worker was selected or
+launched. `/route` is a human preview only.
+
 ## Opt in a parent launch
 
 The adapter targets Pi **1.7.0** and the `subagent` tool registered by
