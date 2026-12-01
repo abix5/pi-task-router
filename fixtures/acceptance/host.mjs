@@ -7,7 +7,7 @@ export const infrastructure = {
   launchOperations:{
     createPane() { record('pane'); return 'fixture-pane'; }, waitForShellReady:async()=>{},
     runScript(surface, command, {scriptPath}) { record('launch');
-      if(process.env.PAIR){const child=spawnSync('/bin/sh',['-c',command],{encoding:'utf8',timeout:15000});record('workerExit',{screen:child.stdout,stderr:child.stderr,status:child.status});}
+      if(process.env.PAIR || process.env.CAPTURE_CHILD){const child=spawnSync('/bin/sh',['-c',command],{encoding:'utf8',timeout:15000});record('workerExit',{screen:child.stdout,stderr:child.stderr,status:child.status});}
       return scriptPath; },
     waitForPiReady:async()=>{}, closePane:()=>{},
   },

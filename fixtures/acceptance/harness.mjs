@@ -28,7 +28,7 @@ export function harness(t, routerRoot=root) {
   const bin=join(home,'bin');mkdirSync(bin);env.PATH=bin;
   const shQuote=s=>"'"+s.replaceAll("'", "'\\''")+"'";
   const worker=join(bin,'pi');
-  writeFileSync(worker,'#!/bin/sh\nexec '+[process.execPath,'--require',join(here,'offline.cjs'),cli,'-ne','-e',provider,'-e',router,'-p'].map(shQuote).join(' ')+' "$@"\n');
+  writeFileSync(worker,'#!/bin/sh\nif [ -n "$CAPTURE_CHILD" ]; then exec '+[process.execPath,'--require',join(here,'offline.cjs'),join(here,'capture-child.cjs')].map(shQuote).join(' ')+' "$@"; fi\nexec '+[process.execPath,'--require',join(here,'offline.cjs'),cli,'-ne','-e',provider,'-e',router,'-p'].map(shQuote).join(' ')+' "$@"\n');
   chmodSync(worker,0o700);
   function herdr() {
     const pkg=process.env.PI_TEST_HERDR || join(homedir(),'.pi/agent/npm/node_modules/pi-herdr-agents');
@@ -51,5 +51,12 @@ export function harness(t, routerRoot=root) {
     assert.doesNotMatch(p.stderr,/Failed to load extension|Extension error/i);
     return p;
   }
-  return {home,agent,herdr,run,cliArgs,events:()=>readFileSync(trace,'utf8').trim().split('\n').filter(Boolean).map(s=>JSON.parse(s))};
+  function tty(mode,args) {
+    const spec=cliArgs(args);
+    const python=process.env.PATH.split(delimiter).map(d=>join(d,'python3')).find(existsSync);
+    assert.ok(python,'POSIX PTY tests require Python 3');
+    const p=spawnSync(python,[join(here,'drive_tui.py'),mode,process.execPath,...spec.args],{...spec.options,timeout:30000});
+    assert.equal(p.status,0,`${p.error??''} ${p.stderr}`);
+  }
+  return {home,agent,herdr,run,tty,cliArgs,events:()=>readFileSync(trace,'utf8').trim().split('\n').filter(Boolean).map(s=>JSON.parse(s))};
 }
