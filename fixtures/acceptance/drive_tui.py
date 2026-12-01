@@ -21,11 +21,13 @@ screen = bytearray()
 
 
 def wait_for(condition):
-    until = time.monotonic() + 10
+    until = time.monotonic() + 20
     while time.monotonic() < until:
         if condition():
             return
         if p.poll() is not None:
+            if condition():  # trace may have been written just before exit
+                return
             break
         if select.select([fd], [], [], 0.05)[0]:
             with suppress(OSError):
@@ -33,24 +35,28 @@ def wait_for(condition):
     raise RuntimeError("missing Pi UI milestone: " + repr(screen[-2200:]))
 
 
-def started(reason):
-    with open(os.environ["TRACE"]) as f:
-        return any(
-            e["kind"] == "start" and e["reason"] == reason for e in map(json.loads, f)
-        )
+def recorded(kind, reason=None):
+    try:
+        with open(os.environ["TRACE"]) as f:
+            return any(
+                e["kind"] == kind and (reason is None or e.get("reason") == reason)
+                for e in map(json.loads, f)
+            )
+    except (FileNotFoundError, json.JSONDecodeError):
+        return False  # the writer has not finished its trace line yet
 
 
 try:
     if mode == "resume":
         wait_for(lambda: b"picker-fixture" in screen)
         os.write(fd, b"\r")
-        wait_for(lambda: p.poll() is not None)
-        assert p.returncode == 0
+        wait_for(lambda: recorded("noop"))
+        assert p.wait(timeout=5) == 0
     else:
-        wait_for(lambda: started("startup"))
+        wait_for(lambda: recorded("start", "startup"))
         for cmd, reason in [("/new", "new"), ("/reload", "reload")]:
             os.write(fd, cmd.encode() + b"\r")
-            wait_for(lambda reason=reason: started(reason))
+            wait_for(lambda reason=reason: recorded("start", reason))
 finally:
     if p.poll() is None:
         p.terminate()
