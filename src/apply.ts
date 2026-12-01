@@ -1,16 +1,14 @@
-import {eligibleRows,whileLive,type Model,type Candidate} from './decision.ts';
-import type {RouterConfig,ThinkingLevel} from './config.ts';
+import {eligibleRows,whileLive,type Candidate} from './decision.ts';
+import type {RouterConfig} from './config.ts';
 import {scopedRegistry,operatorDialog} from './context.ts';
 import type {LiveContext,Pair,Commit} from './auto.ts';
 import {routeTask,type Registry} from './route.ts';
 import type {Report} from './report.ts';
-import {UncertainSelection} from './selection.ts';
 import {clean} from './display.ts';
 
-export type Setters={setModel(m:Model):Promise<boolean>;setThinkingLevel(l:ThinkingLevel):void;getThinkingLevel():ThinkingLevel};
 class RouteFailure extends Error {}
 
-export function autoResolver(pi:Setters,readPolicy:()=>Promise<RouterConfig>,levels:()=>Promise<Registry['supportedLevels']>,present:(ctx:LiveContext,r:Report)=>void,dialogMs=60_000){
+export function autoResolver(readPolicy:()=>Promise<RouterConfig>,levels:()=>Promise<Registry['supportedLevels']>,present:(ctx:LiveContext,r:Report)=>void,dialogMs=60_000){
   return async(text:string,ctx:LiveContext,signal:AbortSignal,commit:Commit,sameSession:()=>boolean):Promise<Pair>=>{
     const registry=scopedRegistry(ctx,await levels());
     let policy:RouterConfig|undefined;
@@ -36,17 +34,14 @@ export function autoResolver(pi:Setters,readPolicy:()=>Promise<RouterConfig>,lev
       const live=()=>candidates().some(c=>c.classId===target.classId && c.model===target.model && c.thinking===target.thinking);
       const sep=target.model.indexOf('/'),physical=registry.find(target.model.slice(0,sep),target.model.slice(sep+1));
       if(!physical || !live() || ctx.model?.provider!=='pi-task-router' || ctx.model.id!=='auto')throw new RouteFailure('selection or eligibility changed');
-      await commit(physical,()=>{
+      await commit(physical,target.thinking,()=>{
         const matches=()=>ctx.model?.provider===physical.provider && ctx.model?.id===physical.id;
         if(!matches() || !live())throw new RouteFailure('model switch did not hold');
-        pi.setThinkingLevel(target.thinking);
-        signal.throwIfAborted();
-        if(!matches() || !live() || pi.getThinkingLevel()!==target.thinking)throw new RouteFailure('model or thinking level did not hold');
       });
       present(ctx,{...result,mode:'auto',status:picked?'picked':'applied',...(picked?{picked,choices}:{})});
       return {model:physical,thinkingLevel:target.thinking};
     } catch (e) {
-      const message=e instanceof UncertainSelection ? 'concurrent selection could not be verified; check your model and thinking level' : e instanceof RouteFailure ? e.message : e instanceof Error && e.message==='selection changed during routing; your choice kept' ? e.message : 'routing cancelled or could not complete';
+      const message=e instanceof RouteFailure ? e.message : 'routing cancelled or could not complete';
       if(sameSession())present(ctx,{...result,mode:'auto',status:'failed',failure:message,choices});
       // Pi 1.7.0 classifies assistant errors by text (pi-ai/utils/retry.js).
       // A router refusal is terminal, not a transient physical-provider failure.

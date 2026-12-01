@@ -55,6 +55,18 @@ try:
         wait_for(lambda: recorded("noop" if mode == "resume" else "chat"))
         # The command ran in the restored session. As for plain TUI, clean up
         # below: PTY process exit is not the restoration milestone.
+    elif mode == "locked-selection":
+        wait_for(lambda: recorded("start", "startup"))
+        os.write(fd,b"attempt while locked\r")
+        wait_for(lambda: recorded("decision"))
+        for action in (b"/model example/build\r", b"\x10", b"\x1b[Z"):
+            screen.clear()
+            os.write(fd,action)
+            wait_for(lambda: b"wait or press Esc" in screen)
+        os.write(fd,b"\x1b")
+        wait_for(lambda: recorded("ended"))
+        os.write(fd,b"/fixture-current\r")
+        wait_for(lambda: recorded("current"))
     elif mode.startswith("recovery-"):
         wait_for(lambda: recorded("start", "startup"))
         os.write(fd,b"attempt recovery\r")

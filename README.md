@@ -57,10 +57,11 @@ records the outcome. Selecting auto again opts in for the next new task only.
 While Pi 1.7.0 is streaming, an auto-selected steer or follow-up cannot be
 matched safely to its later worker request. It is **not queued**; submit it
 after the current run finishes. Nothing is replayed automatically.
-If you change the model or its thinking level during routing, your newer selection wins and the stale
-request is not sent. If Pi records competing writes to the same model ID and
-the correct level cannot be verified, the router blocks the request and asks
-you to check your model and level. Global defaults are not changed.
+While auto is choosing, model selection, model cycling, thinking-level changes
+and per-model thinking preferences are locked. Wait for the decision, or press
+**Esc** (RPC: `abort`) to cancel and keep the original model and level. Refused
+changes are not saved or replayed. You can change models again after routing
+finishes. The router does not change your global defaults.
 
 If classification fails or the winner is unavailable, the TUI offers eligible
 model/level pairs. Only an explicit pick starts a worker. The card distinguishes

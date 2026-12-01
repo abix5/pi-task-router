@@ -44,6 +44,7 @@ export default function fakeProvider(pi) {
   if(process.env.TRACE_AUTO){
     pi.on('model_select',(e)=>record('selected',{reason:`${e.model.provider}/${e.model.id}`}));
     pi.on('agent_end',()=>record('ended'));
+    pi.registerCommand('fixture-current',{handler:(_,ctx)=>record('current',{model:ctx.model.id,level:pi.getThinkingLevel()})});
   }
   pi.on('session_start', (e,ctx) => record('start',{reason:e.reason,id:ctx.sessionManager.getSessionId(),file:ctx.sessionManager.getSessionFile()}));
   pi.on('session_tree', e=>record('tree',{old:e.oldLeafId,leaf:e.newLeafId}));
