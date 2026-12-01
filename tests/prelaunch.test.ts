@@ -40,7 +40,7 @@ test('parent leaves ordinary Herdr models and unrelated tools to their owner',as
 });
 test('unverified auto blocks unchanged before policy load',async t=>{
   const h=setup(t);assert.ok(h.hook);
-  for(const fields of [{fork:true},{fork:undefined},{persistent:true},{agent:'role'},{task:'  '},{name:''}]) {
+  for(const fields of [{fork:true},{fork:undefined},{persistent:true},{notify:true},{agent:'role'},{task:'  '},{name:''}]) {
     const input={...fresh(),...fields},before=structuredClone(input);const r=await h.call('subagent',input);
     assert.equal(r?.block,true);assert.ok(r.reason);assert.deepEqual(input,before);
   }
@@ -55,4 +55,47 @@ test('registered origin distinguishes unrelated subagent from an unsupported Her
 });
 test('a marked child registers neither preview nor decision hook',async t=>{
   const h=setup(t,true);assert.equal(h.commands,0);assert.equal(h.hook,undefined);await h.call('subagent',fresh());assert.equal(h.loads(),0);
+});
+
+function latch() {let open!:()=>void;const wait=new Promise<void>(r=>{open=r;});return {open,wait};}
+// Like Pi: await the hook, then execute with the ORIGINAL arguments object or not at all.
+function host(h:ReturnType<typeof setup>) {
+  const launches:Record<string,unknown>[]=[];
+  return {launches,async spawn(input:Record<string,unknown>,signal?:AbortSignal) {
+    const result=await h.hook!({toolName:'subagent',input},{...h.ctx,signal});
+    if (!result?.block) launches.push(structuredClone(input));
+    return result;
+  }};
+}
+test('reverse completion pins only model, in place, on each original call before execution',async t=>{
+  const h=setup(t), parent=host(h), started=latch(), finish=latch();const classify=h.ctx.modelRegistry.classify;
+  h.ctx.modelRegistry.classify=async (m,input)=>{if(input.state.task==='build'){started.open();await finish.wait;}return classify(m,input);};
+  const build={...fresh(),thinking:'high',tools:'read',cwd:'/source',worktree:{branch:'new-feature'}};
+  const review={...fresh(),name:'reviewer',task:'review',thinking:'low',tools:'grep',worktree:null};
+  const expected=[{...structuredClone(review),model:'example/latest/review'},{...structuredClone(build),model:'example/latest/build'}];
+  const waiting=parent.spawn(build);await started.wait;assert.equal(build.model,'auto');
+  assert.equal(await parent.spawn(review),undefined);assert.deepEqual(parent.launches,[expected[0]]);finish.open();assert.equal(await waiting,undefined);
+  assert.deepEqual(parent.launches,expected);assert.deepEqual(h.decisions,['review','build']);assert.equal(build.model,expected[1]!.model);
+});
+for(const cancel of ['parent replacement','call aborted'] as const) test(`${cancel} discards a late decision before host execution`,async t=>{
+  const h=setup(t),parent=host(h),started=latch(),finish=latch(),life=new AbortController();const classify=h.ctx.modelRegistry.classify;
+  h.ctx.modelRegistry.classify=async (...args)=>{started.open();await finish.wait;return classify(...args);};
+  const input=fresh(),pending=parent.spawn(input,life.signal);await started.wait;
+  if(cancel==='parent replacement')h.shutdown();else life.abort();
+  const result=await pending;assert.equal(result?.block,true);assert.match(result.reason,/aborted/i);
+  finish.open();await new Promise(r=>setImmediate(r));assert.equal(input.model,'auto');assert.deepEqual(parent.launches,[]);
+  assert.equal(await parent.spawn(fresh()),undefined);
+});
+for(const mode of ['headless','cancel','retry'] as const)test(`auth loss after decision: ${mode}`,async t=>{
+  const h=setup(t),parent=host(h),input=fresh();let checks=0,dialogs=0;
+  h.ctx.modelRegistry.hasConfiguredAuth=()=>++checks!==2; // first resolve succeeds; handoff fails
+  h.ctx.hasUI=mode!=='headless';h.ctx.ui.select=async (title,options)=>{dialogs++;assert.match(title,/auth/);assert.deepEqual(options,['Retry','Cancel']);return mode==='retry'?'Retry':undefined;};
+  const result=await parent.spawn(input);
+  assert.equal(dialogs,mode==='headless'?0:1);assert.equal(h.loads(),1);assert.equal(h.decisions.length,mode==='retry'?2:1);
+  if(mode==='retry'){assert.equal(result,undefined);assert.deepEqual(parent.launches,[{...fresh(),model:'example/latest/build'}]);}
+  else {assert.equal(result?.block,true);assert.match(result.reason,/auth/);assert.equal(input.model,'auto');assert.deepEqual(parent.launches,[]);}
+});
+test('invalid headless classifier result blocks the host without exposing the assignment',async t=>{
+  const h=setup(t),parent=host(h),input={...fresh(),task:'private prose'};const r=await parent.spawn(input);
+  assert.equal(r?.block,true);assert.match(r.reason,/invalid-result/);assert.doesNotMatch(r.reason,/private/);assert.deepEqual(parent.launches,[]);assert.equal(input.model,'auto');
 });

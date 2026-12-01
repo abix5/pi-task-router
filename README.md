@@ -1,7 +1,8 @@
 # pi-task-router
 
 Pi extension for selecting a model **before a new task starts**. It does not
-switch the current session’s model. The operator preview is available; Herdr dispatch is not yet implemented.
+switch the current session’s model. Preview a decision with `/route`, or opt a
+fresh Herdr spawn into parent-side routing.
 
 ## Preview a task
 
@@ -17,6 +18,37 @@ assignment again under the same settings, or **Cancel** to leave it unsent.
 Dismissal also cancels. Once the configured retry budget is spent, only
 **Cancel** is offered. Without a dialog-capable UI, failure reports a reason
 without retrying. No path silently picks another worker.
+
+## Opt in a parent launch
+
+The adapter targets Pi **1.7.0** and the `subagent` tool registered by
+**pi-herdr-agents 3.12.1**. Load both extensions in the **parent**, configure
+the class map below, and try `/route` before changing a spawn site. No Herdr
+configuration or child extension setup is required. The opt-in is the exact
+string `auto`, not a Herdr model ID or a new default. For example, pass these
+arguments to `subagent`:
+
+```json
+{"name":"migration-review","task":"Review this migration","fork":false,"model":"auto","thinking":"high","tools":"read,grep"}
+```
+
+Use a bare, nonpersistent child with explicit `fork: false`. The adapter
+checks which extension registered the tool. A named role can carry its own
+model, persistence or session mode; this adapter cannot verify those defaults,
+so use ordinary Herdr selection for named roles. A fork, unknown mode, or
+persistent-only request with the sentinel blocks before classification.
+
+On success Herdr receives one exact ID **before launch**. The parent edits only
+`model`; thinking, tools, cwd and managed worktree arguments stay as supplied.
+Omitted models, explicit IDs, `task:` selectors and fallback lists retain their
+native behavior (including Herdr’s worktree list restriction). Resume and send
+are never routed. Failure, cancellation or parent replacement does not authorize
+a launch. A worker/provider error after handoff does not trigger reclassification.
+
+**Rollback:** first remove `model: "auto"` from all spawn sites (omit `model`
+or supply a Herdr selection), then disable the router. Herdr 3.12.1’s model
+resolver rejects an unresolved `auto`; it does not mean “use the parent model”.
+No existing session, default or worktree needs conversion.
 
 ## Owner configuration
 

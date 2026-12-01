@@ -1,7 +1,7 @@
 import { loadConfig, type RouterConfig } from './src/config.ts';
 import { blocked, routeTask } from './src/route.ts';
 
-import { prelaunchGate, type RouterContext, type ToolCatalog, type ToolHook } from './src/prelaunch.ts';
+import { prelaunchHook, type RouterContext, type ToolCatalog, type ToolHook } from './src/prelaunch.ts';
 
 export type RouteCommand = {description:string; handler(task:string, ctx:RouterContext): Promise<void>};
 type Commands = ToolCatalog & {
@@ -18,10 +18,7 @@ export default function taskRouter(pi: Commands, readPolicy: () => Promise<Route
   if (process.env.PI_HERDR_AGENTS_SESSION !== undefined) return;
   let session = new AbortController();
   pi.on('session_shutdown', () => { session.abort(); session = new AbortController(); });
-  pi.on('tool_call', async event => {
-    const gate = prelaunchGate(pi, event);
-    return gate === 'eligible' ? {block:true, reason:'Route blocked: no decision yet'} : gate;
-  });
+  pi.on('tool_call', prelaunchHook(pi, readPolicy, () => session.signal));
   pi.registerCommand('route', {
     description:'Preview the class and model for a task (does not dispatch)',
     async handler(task, ctx) {

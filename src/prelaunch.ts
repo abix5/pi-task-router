@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, sep } from 'node:path';
-import type { Registry } from './route.ts';
+import type { RouterConfig } from './config.ts';
+import { resolveTarget } from './decision.ts';
+import { blocked, routeTask, type Registry } from './route.ts';
 
 export type RouterContext = {
   hasUI: boolean; ui: {notify(message:string, type?:'info'|'error'):void;
@@ -37,9 +39,33 @@ export function prelaunchGate(pi:ToolCatalog, event:ToolEvent):Block|'eligible'|
   const host=origin(pi);
   if (host==='other') return;
   if (host!=='herdr') return block('cannot verify the supported Herdr tool');
-  const {name,task,fork,persistent,agent}=event.input;
+  const {name,task,fork,persistent,notify,agent}=event.input;
   if (typeof name!=='string' || !name.trim() || typeof task!=='string' || !task.trim()) return block('expected a name and a literal task');
   if (agent!==undefined) return block('cannot verify named role defaults');
+  if (notify===true) return block('notify requires a persistent specialist');
   if (fork!==false || (persistent!==undefined && persistent!==false)) return block('expected a fresh standalone, nonpersistent launch (fork: false)');
   return 'eligible';
+}
+
+export function prelaunchHook(pi:ToolCatalog, readPolicy:()=>Promise<RouterConfig>, session:()=>AbortSignal):ToolHook {
+  return async (event, ctx) => {
+    const gate = prelaunchGate(pi,event);
+    if (gate!=='eligible') return gate;
+    const input=event.input, task=input.task as string;
+    const lifetime=session();
+    const signal=ctx.signal ? AbortSignal.any([ctx.signal,lifetime]) : lifetime;
+    try {
+      const result=await routeTask(readPolicy,task,ctx.modelRegistry,signal,
+        ctx.hasUI ? ctx.ui.select.bind(ctx.ui) : undefined, (config,decision) => {
+          if (event.input!==input || input.task!==task || prelaunchGate(pi,event)!=='eligible') return {ok:false,reason:'aborted'};
+          const checked=resolveTarget(config,decision.classId,ctx.modelRegistry);
+          if (!checked.ok) return {...decision,...checked};
+          if (signal.aborted) return {ok:false,reason:'aborted'};
+          input.model=checked.target; // Pi executes with this object, not a replacement
+          return decision;
+        });
+      if (signal.aborted) return block('aborted');
+      if (!result.ok) return {block:true,reason:blocked(result)};
+    } catch { return block('prelaunch unavailable'); } // Pi handler exceptions do not veto execution.
+  };
 }
