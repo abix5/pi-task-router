@@ -232,6 +232,17 @@ objects but not schemas. Both modes require a completed, non-refused JSON
 answer with an exact local class ID. Neither retries in a weaker mode, follows
 redirects, or treats a reply as a worker model name.
 
+## Known limitations
+
+On Pi 1.7.0, another extension that changes thinking levels on a model-change
+event can overwrite a level you set immediately after cancelling auto routing.
+For example, you cancel, reselect the same model, and choose `high`; a delayed
+handler for the old selection may then apply `low`. Pi cannot cancel event
+delivery already in progress. The router does not resend the cancelled task.
+If the level changes, set it again after the other extension finishes.
+Pi source: `dist/core/agent-session.js:2103–2111,2917–2918` and
+`dist/core/extensions/runner.js:827–839`.
+
 ## Acknowledgments
 
 - [`@alexeiled/pi-model-router` 0.25.0](https://unpkg.com/@alexeiled/pi-model-router@0.25.0/README.md)
