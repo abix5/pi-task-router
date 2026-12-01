@@ -10,7 +10,7 @@ class RouteFailure extends Error {}
 
 export function autoResolver(readPolicy:()=>Promise<RouterConfig>,levels:()=>Promise<Registry['supportedLevels']>,present:(ctx:LiveContext,r:Report)=>void,dialogMs=60_000){
   return async(text:string,ctx:LiveContext,signal:AbortSignal,commit:Commit,sameSession:()=>boolean):Promise<Pair>=>{
-    const registry=scopedRegistry(ctx,await levels());
+    const registry=scopedRegistry(ctx,await whileLive(signal,levels));
     let policy:RouterConfig|undefined;
     const result=await routeTask(async()=>policy=await readPolicy(),text,registry,signal);
     const candidates=()=>policy ? eligibleRows(policy,registry).candidates : [];
@@ -41,7 +41,7 @@ export function autoResolver(readPolicy:()=>Promise<RouterConfig>,levels:()=>Pro
       present(ctx,{...result,mode:'auto',status:picked?'picked':'applied',...(picked?{picked,choices}:{})});
       return {model:physical,thinkingLevel:target.thinking};
     } catch (e) {
-      const message=e instanceof RouteFailure ? e.message : 'routing cancelled or could not complete';
+      const message=signal.aborted && signal.reason?.name==='TimeoutError' ? 'routing deadline expired' : e instanceof RouteFailure ? e.message : 'routing cancelled or could not complete';
       if(sameSession())present(ctx,{...result,mode:'auto',status:'failed',failure:message,choices});
       // Pi 1.7.0 classifies assistant errors by text (pi-ai/utils/retry.js).
       // A router refusal is terminal, not a transient physical-provider failure.

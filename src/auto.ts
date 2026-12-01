@@ -1,7 +1,7 @@
-import {guardSelection,type Setters} from './selection-lock.ts';
+import {guardSelection,ownNotification,type Setters} from './selection-lock.ts';
 import type {ThinkingLevel} from './config.ts';
 import type {RouterContext} from './context.ts';
-import type {Model} from './decision.ts';
+import {whileLive,type Model} from './decision.ts';
 
 export type LiveContext=RouterContext & {model?:Model;abort():void;sessionManager:{getSessionId():string}};
 type Request={reason:string;signal?:AbortSignal};
@@ -16,14 +16,14 @@ type AutoHost=Setters & {
 };
 const isAuto=(ctx:LiveContext)=>ctx.model?.provider==='pi-task-router' && ctx.model.id==='auto';
 export type Commit=(target:Model,level:ThinkingLevel,verify:()=>void)=>Promise<void>;
-export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,signal:AbortSignal,commit:Commit,sameSession:()=>boolean)=>Promise<Pair>) {
+export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,signal:AbortSignal,commit:Commit,sameSession:()=>boolean)=>Promise<Pair>,deadlineMs=60_000) {
   let generation=new AbortController();
   type Submission={session:string;text:string;envelope:unknown[]};
   let pending:Submission|undefined, active:Submission|undefined;
   const captured=new WeakSet<unknown[]>();
   let deciding=false,lifetime={};
   function invalidate(){generation.abort();generation=new AbortController();pending=undefined;active=undefined;}
-  pi.on('model_select',()=>{if(!deciding)invalidate();});
+  pi.on('model_select',(_,ctx)=>{if(!deciding && !ownNotification(ctx))invalidate();});
   for(const event of ['session_shutdown','session_tree'] as const)pi.on(event,()=>{lifetime={};invalidate();});
   pi.on('agent_end',()=>{active=undefined;});
   pi.on('input',(e,ctx)=>{
@@ -60,20 +60,19 @@ export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,s
     const task=active;
     active=undefined;
     if(!task || !task.text.trim() || !isAuto(ctx) || task.session!==ctx.sessionManager.getSessionId())throw Error('Auto requires an unambiguous new user request');
-    const signal=AbortSignal.any([generation.signal,...(req.signal?[req.signal]:[])]);
+    const signal=AbortSignal.any([AbortSignal.timeout(deadlineMs),generation.signal,...(req.signal?[req.signal]:[])]);
     signal.throwIfAborted();
     const life=lifetime;
     const sameSession=()=>life===lifetime && ctx.sessionManager.getSessionId()===task.session;
-    const {AgentSession}=await import('@earendil-works/pi-coding-agent');
+    const {AgentSession}=await whileLive(signal,()=>import('@earendil-works/pi-coding-agent'));
     signal.throwIfAborted();
     if(deciding || !sameSession() || !isAuto(ctx))throw Error('Auto: selection is no longer available');
-    const original={model:ctx.model!,level:pi.getThinkingLevel()};
     const lock=guardSelection(AgentSession.prototype,pi,ctx,signal);
     deciding=true;
     let attempted=false;
     const commit:Commit=async(target,level,verify)=>{
       signal.throwIfAborted();attempted=true;
-      if(!await lock.model(target))throw Error('Auto: model switch rejected');
+      if(!await whileLive(signal,()=>lock.model(target)))throw Error('Auto: model switch rejected');
       signal.throwIfAborted();verify();lock.level(level);verify();
       if(pi.getThinkingLevel()!==level)throw Error('Auto: thinking level did not hold');
     };
@@ -81,12 +80,7 @@ export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,s
       const pair=await resolve(task.text,ctx,signal,commit,sameSession);
       signal.throwIfAborted();return pair;
     }catch(error){
-      if(attempted && sameSession()){
-        const matches=()=>ctx.model?.provider===original.model.provider && ctx.model?.id===original.model.id;
-        if(!matches() && !await lock.model(original.model,true))throw Error('Auto: could not restore pre-route model');
-        if(pi.getThinkingLevel()!==original.level)lock.level(original.level,true);
-        if(!matches() || pi.getThinkingLevel()!==original.level)throw Error('Auto: could not restore pre-route pair');
-      }
+      if(attempted && sameSession())lock.restore();
       throw error;
     }finally{lock.release();deciding=false;}
   }});

@@ -81,4 +81,8 @@ From the start of an auto decision through its successful commit or completed ro
 
 #### Scenario: Cancel after a partial model switch
 - **WHEN** the user cancels after Pi has begun the switch but before the auto decision commits
-- **THEN** the router releases no worker request, restores the pre-route pair before unlocking and leaves ordinary model selection usable.
+- **THEN** the router releases no worker request, restores the pre-route pair before unlocking and leaves ordinary model selection usable, without waiting for pending authentication, model observers or rollback observers. Releasing those dependencies later MUST NOT reapply the cancelled selection or alter the branch.
+
+#### Scenario: Overall decision deadline expires
+- **WHEN** an auto decision has not completed within its 60-second overall deadline, including time spent waiting for credentials or a selection observer
+- **THEN** the run SHALL end in a non-retryable error, restore the pre-route pair and release the lock without waiting for the outstanding operation; late completion SHALL NOT dispatch or mutate the restored or subsequently chosen pair.

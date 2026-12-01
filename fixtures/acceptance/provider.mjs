@@ -9,6 +9,13 @@ export default function fakeProvider(pi) {
     });
     pi.registerCommand('fixture-release-selection',{handler:()=>release?.()});
   }
+  if(process.env.HOLD_RESTORE){
+    let release;
+    pi.on('model_select',async e=>{
+      if(e.model.provider==='pi-task-router')await new Promise(r=>{release=r;record('restore-wait');});
+    });
+    pi.registerCommand('fixture-release-restore',{handler:()=>release?.()});
+  }
   if(process.env.HOLD_LEVEL){
     let release;
     pi.on('thinking_level_select',async e=>{

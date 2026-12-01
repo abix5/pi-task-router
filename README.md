@@ -59,7 +59,10 @@ matched safely to its later worker request. It is **not queued**; submit it
 after the current run finishes. Nothing is replayed automatically.
 While auto is choosing, model selection, model cycling, thinking-level changes
 and per-model thinking preferences are locked. Wait for the decision, or press
-**Esc** (RPC: `abort`) to cancel and keep the original model and level. Refused
+**Esc** (RPC: `abort`) to cancel and restore the original model and level.
+Cancellation does not wait for credentials or extension observers. Auto also
+has a 60-second overall deadline: on expiry the run fails, restores the same
+pair, and unlocks without sending the task to a worker. Refused
 changes are not saved or replayed. You can change models again after routing
 finishes. The router does not change your global defaults.
 

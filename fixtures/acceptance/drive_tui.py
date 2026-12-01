@@ -55,6 +55,20 @@ try:
         wait_for(lambda: recorded("noop" if mode == "resume" else "chat"))
         # The command ran in the restored session. As for plain TUI, clean up
         # below: PTY process exit is not the restoration milestone.
+    elif mode == "cancel-before-release":
+        wait_for(lambda: recorded("start", "startup"))
+        os.write(fd,b"never dispatch this turn\r")
+        wait_for(lambda: recorded("select-wait"))
+        os.write(fd,b"\x1b")
+        wait_for(lambda: recorded("ended"))  # observer still held
+        os.write(fd,b"/fixture-current\r")
+        wait_for(lambda: recorded("current"))
+        os.write(fd,b"/model example/build\r")
+        wait_for(lambda: recorded("selected", "example/build"))
+        os.write(fd,b"/fixture-release-selection\r")
+        wait_for(lambda: recorded("setter-returned"))
+        os.write(fd,b"/fixture-noop\r")
+        wait_for(lambda: recorded("noop"))
     elif mode == "locked-selection":
         wait_for(lambda: recorded("start", "startup"))
         os.write(fd,b"attempt while locked\r")

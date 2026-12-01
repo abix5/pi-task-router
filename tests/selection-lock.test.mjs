@@ -4,7 +4,7 @@ import {guardSelection} from '../src/selection-lock.ts';
 
 test('guard affects just one session and restores its original property descriptors',()=>{
   class Session{
-    sessionManager={};agent={state:{model:{id:'auto'}}};level='off';
+    sessionManager={appendModelChange(){}};extensionRunner={async emit(){}};agent={state:{model:{id:'auto'}}};level='off';
     settingsManager={setModelThinkingLevel(){},removeModelThinkingLevel(){},setDefaultThinkingLevel(){}};
     get thinkingLevel(){return this.level;}
     setModel(m){this.agent.state.model=m;this.setThinkingLevel('off');}
