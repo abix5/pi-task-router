@@ -62,19 +62,7 @@ After every auto decision or `/route` preview the router SHALL present one repor
 
 ### Requirement: Explicit recovery, never a fallback worker
 
-On auto decision failure, including a missing winning target, the router SHALL explain why. In a confirmed interactive UI it SHALL offer the eligible concrete model/level choices for an explicit pick or cancellation. Without an eligible choice there is no dispatch. In print, JSON, RPC (even with UI plumbing) or unknown modes it MUST fail the run with a reason, without asking, automatically retrying or silently selecting a model. A stale decision MUST NOT affect another session. The newer user selection, including a change to thinking level alone, SHALL win: if Pi's asynchronous setter overwrites it, the router SHALL restore its model and thinking level before reporting that the choice was kept, and SHALL NOT dispatch the stale request.
-
-#### Scenario: Selection changes during the router setter
-- **WHEN** a user selects another model and level while Pi is checking the router target's credentials
-- **THEN** the router restores the newer selection if Pi overwrote it, reports that the choice was kept, and sends no worker request; the next message uses the user's selection.
-
-#### Scenario: User changes only the live thinking level
-- **WHEN** the router has selected the physical model but its setter is awaiting observers, and the operator changes the thinking level on that model
-- **THEN** the router SHALL preserve that model and the newer level, report that the choice was kept, and send no worker request, even if an earlier observer delays the level notification. The next explicit submission uses the kept pair.
-
-#### Scenario: Pi cannot attribute concurrent identical model writes
-- **WHEN** the selection journal contains competing writes to the same target ID and cannot establish the newer user pair unambiguously
-- **THEN** the router SHALL decline the physical request, direct the user to verify their model and thinking level, and MUST NOT claim to have restored an unverified pair.
+On auto decision failure, including a missing winning target, the router SHALL explain why. In a confirmed interactive UI it SHALL offer the eligible concrete model/level choices for an explicit pick or cancellation. Without an eligible choice there is no dispatch. In print, JSON, RPC (even with UI plumbing) or unknown modes it MUST fail the run with a reason, without asking, automatically retrying or silently selecting a model. A stale decision MUST NOT affect another session.
 
 #### Scenario: User resolves a classification failure
 - **WHEN** the classifier fails but there are eligible choices in interactive mode
@@ -83,3 +71,14 @@ On auto decision failure, including a missing winning target, the router SHALL e
 #### Scenario: Unattended classification fails
 - **WHEN** the classifier times out while auto is selected in a print or RPC run
 - **THEN** the run ends in an error with a safe reason and zero worker requests; text print signals failure by exit status, and RPC reports the failed run independently of its earlier prompt acknowledgement.
+
+### Requirement: Selection changes are blocked during routing
+From the start of an auto decision through its successful commit or completed rollback, the router SHALL refuse external model changes, model cycling, thinking-level changes/cycling and per-model thinking-preference updates/removals before they mutate the routing session. The router SHALL give a short wait-or-cancel notice, not queue or replay a refused command. Esc (or RPC abort) SHALL cancel the task, send no worker request and preserve or restore the exact pre-route model and level. The lock SHALL NOT disable cancellation or the recovery dialog, change global defaults, or remain installed after settlement.
+
+#### Scenario: Selection or preference edit during the decision
+- **WHEN** another caller tries to change the selection while classification, a recovery choice or the physical setter is pending
+- **THEN** the attempt is refused without a live, branch or preference write, including while a selection observer is held; the caller can wait or cancel and try again after the lock is released.
+
+#### Scenario: Cancel after a partial model switch
+- **WHEN** the user cancels after Pi has begun the switch but before the auto decision commits
+- **THEN** the router releases no worker request, restores the pre-route pair before unlocking and leaves ordinary model selection usable.

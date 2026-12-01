@@ -28,3 +28,9 @@
 ## 5. Package-level acceptance
 
 - [x] 5.1 Run typecheck, complete offline suite and isolated packed-extension smoke test. Verify: public package exposes the tool, command and qualified model without a Herdr install, standalone CLI and generic launcher exercise the same auto path, mid-session reselection, actual request order, level, report placement and unattended channels are captured, both notices ship, and docs/examples contain no stale host pin guarantee. Record results for independent review before archive.
+
+## 6. Exclusive selection during auto decisions
+
+- [ ] 6.1 Guard the live selection and per-model thinking preferences before classification and through commit/rollback. Verify: on stock Pi, attempts via model set/cycle, level set/cycle and per-model preference set/remove are visibly refused, do not persist and are not replayed; preferences remain unchanged in Sol’s held-observer case.
+- [ ] 6.2 Remove concurrent-selection reconciliation; keep abort, input identity and per-session isolation. Verify: Esc/RPC abort during classification/auth/partial switch produces no stale dispatch and leaves the exact original pair; normal decisions (including delayed defaults), recovery, ordinary sessions and selection after unlock work.
+- [ ] 6.3 Verify the package. Verify: typecheck, strict OpenSpec validation, isolated packed smoke and three consecutive green offline full suites.
