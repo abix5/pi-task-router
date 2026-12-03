@@ -1,0 +1,75 @@
+import {agentDirectory,budgetReader} from './budget-reader.ts';
+import {eligibleRows,whileLive,type Candidate} from './decision.ts';
+import type {RouterConfig} from './config.ts';
+import {scopedRegistry,operatorDialog} from './context.ts';
+import type {LiveContext,PreparedPair,Commit} from './auto.ts';
+import {routeTask,type Registry} from './route.ts';
+import type {Report} from './report.ts';
+import {clean} from './display.ts';
+
+class RouteFailure extends Error {}
+
+export function autoResolver(readPolicy:()=>Promise<RouterConfig>,levels:()=>Promise<Registry['supportedLevels']>,present:(ctx:LiveContext,r:Report)=>void,dialogMs=60_000){
+  return async(text:string,ctx:LiveContext,signal:AbortSignal,commit:Commit,sameSession:()=>boolean,checkLive:()=>void):Promise<PreparedPair>=>{
+    const registry=scopedRegistry(ctx,await whileLive(signal,levels));
+    let policy:RouterConfig|undefined;
+    const result=await routeTask(async()=>policy=await readPolicy(),text,registry,signal,undefined,
+      budgetReader(agentDirectory,ctx.sessionManager?.getSessionId(),undefined,undefined,checkLive));
+    const candidates=()=>{
+      if(!policy)return [];
+      const p=policy, choices:Candidate[]=[];
+      // Recovery is the operator's decision, not an automatic cross-row fallback.
+      // Without effort evidence offer the supported levels explicitly.
+      for(const level of result.ok?[result.requested]:p.effort.levels){
+        for(const role of ['target','substitute'] as const){
+          for(const c of eligibleRows(p,registry,level,role).candidates){
+            if((result.ok || level===c.thinking) && !choices.some(x=>x.classId===c.classId && x.model===c.model && x.thinking===c.thinking))choices.push(c);
+          }
+        }
+      }
+      return choices;
+    };
+    let choices:Candidate[]|undefined, picked:Candidate|undefined;
+    try {
+      checkLive();
+      let target=result.ok && result.target ? {...result.target,classId:result.classId} : undefined;
+      if(!target){
+        const reason=result.ok?'configured substitute unavailable':`classification failed: ${result.reason}`;
+        choices=candidates();
+        const ask=operatorDialog(ctx);
+        if(!ask)throw new RouteFailure(reason);
+        if(!choices.length)throw new RouteFailure(`${reason}; no eligible choices. Fix the policy or choose a model outside auto.`);
+        const labels=choices.map((c,i)=>`${i+1}. ${clean(c.model)} · ${c.thinking} (${clean(c.classId)})`);
+        const deadline=Date.now()+dialogMs;
+        const answer=await whileLive(signal,()=>ask(`Auto: ${reason}. Choose a pair or cancel`,[...labels,'Cancel'],{signal,timeout:dialogMs}),deadline).catch(()=>undefined);
+        target=answer===undefined?undefined:choices[labels.indexOf(answer)];
+        checkLive();
+        if(!target || Date.now()>=deadline)throw new RouteFailure(`${reason}; choice cancelled or expired`);
+        picked=target;
+      }
+      const live=()=>{
+        const allowed=!picked && policy && result.ok
+          ? eligibleRows({...policy,classes:policy.classes.filter(c=>c.id===result.classId)},registry,result.requested,result.chosenRole==='substitute'?'substitute':'target').candidates
+          : candidates();
+        return allowed.some(c=>c.classId===target.classId && c.model===target.model && c.thinking===target.thinking);
+      };
+      const sep=target.model.indexOf('/'),physical=registry.find(target.model.slice(0,sep),target.model.slice(sep+1));
+      if(!physical || !live() || ctx.model?.provider!=='pi-task-router' || ctx.model.id!=='auto')throw new RouteFailure('selection or eligibility changed');
+      await commit(physical,target.thinking,()=>{
+        const matches=()=>ctx.model?.provider===physical.provider && ctx.model?.id===physical.id;
+        if(!matches() || !live())throw new RouteFailure('model switch did not hold');
+      });
+      const success:Report={...result,mode:'auto',status:picked?'picked':'applied',...(picked?{picked,choices}:{})};
+      // Publish only at the final checked handoff, not in this earlier microtask.
+      return {model:physical,thinkingLevel:target.thinking,report:failure=>present(ctx,failure
+        ? {...result,mode:'auto',status:'failed',failure,choices} : success)};
+    } catch (e) {
+      const message=signal.aborted && signal.reason?.name==='TimeoutError' ? 'routing deadline expired' : e instanceof RouteFailure ? e.message : 'routing cancelled or could not complete';
+      if(sameSession())present(ctx,{...result,mode:'auto',status:'failed',failure:message,choices});
+      // Pi 1.7.0 classifies assistant errors by text (pi-ai/utils/retry.js).
+      // A router refusal is terminal, not a transient physical-provider failure.
+      // Preserve precise evidence in the report, never pass raw adapter errors.
+      throw Error(`Route blocked: ${message.replace('classification failed: timeout','classifier deadline expired')}`);
+    }
+  };
+}

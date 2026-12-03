@@ -1,0 +1,80 @@
+{
+  "version": 2,
+  "classifier": {
+    "protocol": "system-one",
+    "endpoint": "https://classifier.example/v1/systemone",
+    "model": "decider",
+    "response": "choice-only",
+    "apiKeyEnv": "TASK_ROUTER_KEY",
+    "timeoutMs": 2500,
+    "maxTaskChars": 4000
+  },
+  "classes": [
+    {
+      "id": "quick",
+      "description": "Mechanical lookup, edit or transformation",
+      "target": "anthropic/claude-haiku-5-5",
+      "substitute": "openai/gpt-6-luna"
+    },
+    {
+      "id": "scoped",
+      "description": "Bounded recon, known-pattern change or test",
+      "target": "anthropic/claude-sonnet-5-5",
+      "substitute": "openai/gpt-6.1-terra"
+    },
+    {
+      "id": "build",
+      "description": "Implement known behavior or refactor known invariants",
+      "target": "anthropic/claude-opus-5-5",
+      "substitute": "openai/gpt-6.2-sol"
+    },
+    {
+      "id": "review",
+      "description": "Evaluate existing work; return findings",
+      "target": "openai/gpt-6.2-sol",
+      "substitute": "anthropic/claude-opus-5-5"
+    },
+    {
+      "id": "diagnose",
+      "description": "Isolate an unknown cause with evidence",
+      "target": "anthropic/claude-opus-5-5",
+      "substitute": "openai/gpt-6.2-sol"
+    },
+    {
+      "id": "architect",
+      "description": "Decide an unresolved design or cross-system contract",
+      "target": "anthropic/claude-fable-5-2",
+      "substitute": "openai/gpt-6.2-astra"
+    }
+  ],
+  "onFailure": {
+    "interactive": "ask",
+    "maxUserRetries": 1,
+    "unattended": "block"
+  },
+  "quota": {
+    "source": {
+      "type": "cliproxyapi-pi-bridge",
+      "origin": "https://proxy.example",
+      "apiKeyEnv": "PI_PROXY_KEY",
+      "providers": {
+        "anthropic": "claude",
+        "openai": "codex"
+      },
+      "timeoutMs": 1000
+    },
+    "dailyBudgetPercent": 14.285714285714286,
+    "hysteresisPoints": 3
+  },
+  "effort": {
+    "levels": [
+      "medium",
+      "high",
+      "xhigh"
+    ],
+    "thresholds": [
+      0.5,
+      1.5
+    ]
+  }
+}

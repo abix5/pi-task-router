@@ -1,0 +1,48 @@
+{
+  "version": 2,
+  "classifier": {
+    "protocol": "system-one",
+    "endpoint": "https://classifier.example/v1/systemone",
+    "model": "decider",
+    "response": "choice-only",
+    "apiKeyEnv": "TASK_ROUTER_KEY",
+    "timeoutMs": 2500,
+    "maxTaskChars": 4000
+  },
+  "classes": [
+    {
+      "id": "review",
+      "description": "Evaluate an existing change for defects",
+      "target": "reviewer",
+      "substitute": "standby/review"
+    },
+    {
+      "id": "build",
+      "description": "Implement a change",
+      "target": "example/build",
+      "substitute": "standby/build"
+    }
+  ],
+  "aliases": {
+    "reviewer": "example/latest/review"
+  },
+  "onFailure": {
+    "interactive": "ask",
+    "maxUserRetries": 1,
+    "unattended": "block"
+  },
+  "quota": {
+    "enabled": false
+  },
+  "effort": {
+    "levels": [
+      "medium",
+      "high",
+      "xhigh"
+    ],
+    "thresholds": [
+      0.5,
+      1.5
+    ]
+  }
+}
