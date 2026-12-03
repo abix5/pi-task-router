@@ -25,3 +25,21 @@ test('failed atomic replace leaves original state intact and releases lock/temp'
  try {await assert.rejects(providerBudget(dir,policy,'a',windowAt(.99,t+1),new AbortController().signal,()=>t+1),/^Error: quota state unavailable$/);}finally {rename.mock.restore();syncBuiltinESMExports();}
  assert.equal(readFileSync(file,'utf8'),before);assert.deepEqual(readdirSync(dir),['task-router-state.json']);
 });
+
+test('N processes × M conflicting account evaluations consume exactly one provider snapshot',async ctx=>{
+  const {dir,file}=sandbox(ctx), n=4,m=7;
+  // Count successful atomic writes in every worker, not just their final states.
+  const script=`import fs from 'node:fs';import {syncBuiltinESMExports} from 'node:module';
+    let writes=0;const rename=fs.renameSync;fs.renameSync=(...args)=>{rename(...args);writes++};syncBuiltinESMExports();
+    const {providerBudget}=await import(${JSON.stringify(new URL('../src/provider-state.ts',import.meta.url).href)});
+    const [dir,policy,id,samples]=JSON.parse(process.argv[1]),modes=[];
+    for(let i=0;i<${m};i++)modes.push((await providerBudget(dir,policy,'a',samples[(id+i)%2],new AbortController().signal,()=>${t})).mode);
+    console.log(JSON.stringify({modes,writes}));`;
+  const run=id=>new Promise((resolve,reject)=>{
+    const c=spawn(process.execPath,['--input-type=module','-e',script,JSON.stringify([dir,policy,id,[windowAt(.30),windowAt(.90)]])],{env:{...process.env,HOME:dir}});
+    let out='',err='';c.stdout.on('data',x=>out+=x);c.stderr.on('data',x=>err+=x);c.on('error',reject);c.on('close',code=>code?reject(Error(err)):resolve(JSON.parse(out)));
+  });
+  const results=await Promise.all(Array.from({length:n},(_,i)=>run(i)));
+  const modes=results.flatMap(r=>r.modes);assert.equal(modes.length,n*m);assert.equal(new Set(modes).size,1);
+  assert.equal(results.reduce((sum,r)=>sum+r.writes,0),1);assert.equal(JSON.parse(readFileSync(file)).providers.a.record.observedAt,t);
+});

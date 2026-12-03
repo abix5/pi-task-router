@@ -19,8 +19,8 @@ function router(t,policy,serve){
   return async(session)=>{
     now+=100;
     const source=q=>bridgeSource(q,{env:{PI_PROXY_KEY:'ordinary'},now:()=>now,fetch:async(url,init)=>{
-      const {authIndex,accounts}=serve(url.searchParams,init.headers.Authorization);
-      return Response.json({schemaVersion:1,cache:{stale:false,updatedAt:iso(now),ttlMs:1000},
+      const {authIndex,accounts,updatedAt=now}=serve(url.searchParams,init.headers.Authorization);
+      return Response.json({schemaVersion:1,cache:{stale:false,updatedAt:iso(updatedAt),ttlMs:1000},
         session:authIndex?{status:'bound',authIndex}:{status:'unbound'},accounts:accounts.map(([id,left,end])=>({provider:'codex',supported:true,authIndex:id,
           groups:[{id:'secondary-window',label:'7d Window',remainingFraction:left,resetTime:iso(end)}]}))},{headers:{'X-Pi-Contract':'2'}});
     }});
@@ -59,4 +59,23 @@ test('session prefix maps reject malformed prefixes and unmapped registry provid
   for(const prefixes of [[],null,{openai:'codex'},{openai:'bad query:'},{other:'codex:'}]){
     const p=example();p.quota.source.sessionPrefixes=prefixes;assert.throws(()=>parseConfig(p),/quota.source/);
   }
+});
+
+test('six alternating bound previews of one cached document cannot flip provider mode, in either arrival order',async t=>{
+  const accounts=[['under',.9,base+4*DAY],['over',.30,base+3*DAY]];
+  for(const [first,other,role] of [['under','over','primary'],['over','under','substitute']]){
+    let updatedAt=base;
+    const route=router(t,parseConfig(example()),query=>({authIndex:query.get('session').slice('codex:'.length),accounts,updatedAt}));
+    const roles=[];for(const session of [first,other,first,other,first,other])roles.push((await route(session)).chosenRole);
+    assert.deepEqual(roles,Array(6).fill(role));
+    updatedAt+=700;assert.equal((await route(other)).chosenRole,role==='primary'?'substitute':'primary');
+  }
+});
+test('a newer non-transition consumes its snapshot too; equal or intermediate older observations cannot undo it',async t=>{
+  const accounts=[['a',.30,base+4*DAY],['b',.9,base+4*DAY]];let updatedAt=base;
+  const route=router(t,parseConfig(example()),query=>({authIndex:query.get('session').slice('codex:'.length),accounts,updatedAt}));
+  assert.equal((await route('a')).chosenRole,'substitute');accounts[0][1]=.57;updatedAt+=200;
+  assert.equal((await route('a')).chosenRole,'substitute');assert.equal((await route('b')).chosenRole,'substitute');
+  updatedAt-=100;assert.equal((await route('b')).chosenRole,'substitute');
+  updatedAt+=400;assert.equal((await route('b')).chosenRole,'primary');
 });

@@ -17,12 +17,18 @@ export function weeklyBudget(w:Weekly|null, previous:ModeRecord|null, now:number
   // Evaluate its usage, but only a non-overlapping week releases the prior hold.
   const start=w.resetTime-7*DAY, newWindow=!previous || start>=previous.resetTime;
   const allowed=policy.dailyBudgetPercent*((now-start)/DAY), used=100*(1-w.remainingFraction);
+  const evidence={observedAt:w.observedAt,resetTime:w.resetTime,used,allowed};
+  // observedAt is the bridge cache generation, shared by every account and
+  // session. Under the provider lock only the first attributable read of a
+  // generation is authoritative. Never re-evaluate the mode on a replay.
+  if(previous && w.observedAt===previous.observedAt)return {...unknown,fresh:true,evidence};
   // Compare in the source's remaining-fraction units: subtracting e.g. 0.55
   // from 1 first can move an exact decimal edge by one floating point step.
   const over=w.remainingFraction<(100-(allowed+policy.hysteresisPoints))/100;
   const under=w.remainingFraction>(100-(allowed-policy.hysteresisPoints))/100;
   const next=over?'substitute':under||newWindow?'primary':mode;
-  const evidence={observedAt:w.observedAt,resetTime:w.resetTime,used,allowed};
-  const record=newWindow || mode!==next ? {mode:next,...evidence} : previous;
+  // Advance the watermark even for a hold: otherwise another account can
+  // reverse it with this generation, or with an intervening older one.
+  const record={mode:next,...evidence};
   return {mode:next,reason:next==='primary'?'primary':over?'weekly-budget':'retained-provider-mode',fresh:true,record,evidence};
 }

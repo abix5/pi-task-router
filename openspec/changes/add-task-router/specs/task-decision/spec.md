@@ -58,7 +58,11 @@ A replaceable quota source SHALL supply fresh attributable weekly data or report
 
 ### Requirement: Durable provider mode independent of the session
 
-Provider mode SHALL survive Pi restarts in private local state in the Pi agent directory, scoped to the primary provider, independent of row/model and session. On unknown or stale quota, the router SHALL retain the recorded mode; without a known mode it SHALL use primary. Reads, previews, repeated equal samples and availability-triggered substitution MUST NOT cause flapping, per-sample rewrites or loss of another process's updates. No background change SHALL switch a concrete session.
+Provider mode SHALL survive Pi restarts in private local state in the Pi agent directory, scoped to the primary provider, independent of row/model and session. On unknown or stale quota, the router SHALL retain the recorded mode; without a known mode it SHALL use primary. Reads, previews, repeated equal samples and availability-triggered substitution MUST NOT cause flapping, rewrites of an already accepted snapshot or loss of another process's updates. No background change SHALL switch a concrete session.
+
+#### Scenario: Multiple sessions reuse the same bridge snapshot
+- **WHEN** concurrent processes observe different serving accounts in one provider snapshot with the same observation time
+- **THEN** only the first valid observation accepted under the lock sets the mode for that snapshot. The mode and timestamp SHALL be committed together even if the mode stays unchanged. Equal or older observations MUST NOT change either value; a strictly newer valid snapshot can enter or release a hold.
 
 #### Scenario: Restart during a budget hold
 - **WHEN** a process persists Anthropic substitute mode, exits, and another Pi process makes a decision on an Anthropic-primary row with stale quota

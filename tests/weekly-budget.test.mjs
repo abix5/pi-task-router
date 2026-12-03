@@ -10,7 +10,7 @@ for(const mode of ['primary','substitute'])test(`strict edges starting ${mode}`,
 });
 test('fractional UTC duration; default policy; carry mode across the band',()=>{
  const t=now+day/2, first=weeklyBudget(sample(.3,t),null,t);assert.equal(first.record.allowed,50);assert.equal(first.mode,'substitute');assert.equal(first.reason,'weekly-budget');
- const hold=weeklyBudget(sample(.49,t+1),first.record,t+1);assert.equal(hold.mode,'substitute');assert.equal(hold.reason,'retained-provider-mode');assert.equal(hold.record,first.record);assert.equal(hold.fresh,true);
+ const hold=weeklyBudget(sample(.49,t+1),first.record,t+1);assert.equal(hold.mode,'substitute');assert.equal(hold.reason,'retained-provider-mode');assert.equal(hold.record.observedAt,t+1);assert.equal(hold.fresh,true);
  assert.equal(weeklyBudget(sample(.6,t+2),hold.record,t+2).mode,'primary');
 });
 test('confirmed new week starts primary and is evaluated; passing reset alone is unknown',()=>{
