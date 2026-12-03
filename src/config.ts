@@ -19,7 +19,7 @@ export interface RouterConfig {
   onFailure: { interactive: 'ask'; unattended: 'block'; maxUserRetries: number };
   effort: {levels:ThinkingLevel[]; thresholds:number[]};
   quota?: { enabled:false } | {dailyBudgetPercent:number; hysteresisPoints:number; source:{
-    type:'cliproxyapi-pi-bridge'; origin:string; apiKeyEnv:string; providers:Record<string,string>; timeoutMs:number
+    type:'cliproxyapi-pi-bridge'; origin:string; apiKeyEnv:string; providers:Record<string,string>; sessionPrefixes?:Record<string,string>; timeoutMs:number
   }};
 }
 
@@ -95,17 +95,26 @@ function quotaConfig(value:unknown): NonNullable<RouterConfig['quota']> {
   const q=object(value,['source','dailyBudgetPercent','hysteresisPoints','enabled'],'quota (use dailyBudgetPercent and hysteresisPoints)');
   if(q.enabled===false){object(q,['enabled'],'disabled quota fields');return {enabled:false};}
   object(q,['source','dailyBudgetPercent','hysteresisPoints'],'quota fields');
-  const s=object(q.source,['type','origin','apiKeyEnv','providers','timeoutMs'],'quota.source fields');
+  const s=object(q.source,['type','origin','apiKeyEnv','providers','sessionPrefixes','timeoutMs'],'quota.source fields');
   const origin=endpoint(s.origin);
   if(!/^https?:\/\/[^/]+\/?$/u.test(origin)) invalid('quota.source.origin');
   if(s.type!=='cliproxyapi-pi-bridge' || typeof s.apiKeyEnv!=='string' || !/^[A-Za-z_][A-Za-z0-9_]*$/u.test(s.apiKeyEnv)) invalid('quota.source');
   if(!s.providers || typeof s.providers!=='object' || Array.isArray(s.providers) || !Object.keys(s.providers).length) invalid('quota.source.providers');
   const providers=Object.fromEntries(Object.entries(s.providers).map(([k,v])=>[label(k,'provider'),label(v,'proxy provider')]));
+  let sessionPrefixes:Record<string,string>|undefined;
+  if(s.sessionPrefixes!==undefined){
+    const prefixes=s.sessionPrefixes;
+    if(!prefixes || typeof prefixes!=='object' || Array.isArray(prefixes))invalid('quota.source.sessionPrefixes');
+    sessionPrefixes=Object.fromEntries(Object.entries(prefixes).map(([k,v])=>{
+      if(!Object.hasOwn(providers,k) || typeof v!=='string' || !/^(?:[a-z0-9-]+:)+$/u.test(v))invalid('quota.source.sessionPrefixes');
+      return [k,v];
+    }));
+  }
   const daily=q.dailyBudgetPercent===undefined ? 100/7 : q.dailyBudgetPercent;
   const band=q.hysteresisPoints===undefined ? 3 : q.hysteresisPoints;
   if(typeof daily!=='number' || !(daily>0 && daily<=100)) invalid('quota.dailyBudgetPercent');
   if(typeof band!=='number' || !(band>=0 && band<100)) invalid('quota.hysteresisPoints');
-  return {source:{type:s.type,origin,apiKeyEnv:s.apiKeyEnv,providers,timeoutMs:integer(s.timeoutMs,1,120000,'quota.source.timeoutMs')},dailyBudgetPercent:daily,hysteresisPoints:band};
+  return {source:{type:s.type,origin,apiKeyEnv:s.apiKeyEnv,providers,...(sessionPrefixes && {sessionPrefixes}),timeoutMs:integer(s.timeoutMs,1,120000,'quota.source.timeoutMs')},dailyBudgetPercent:daily,hysteresisPoints:band};
 }
 
 export function parseConfig(value: unknown): RouterConfig {

@@ -6,7 +6,7 @@ import {root} from './harness.mjs';
 export function enableBudget(h,substitute='example/build') {
   const file=join(h.agent,'task-router.json'),c=JSON.parse(readFileSync(file));
   c.quota=JSON.parse(readFileSync(join(root,'examples/task-router.json'))).quota;
-  c.quota.source.providers={example:'claude'};c.quota.source.timeoutMs=30000;
+  c.quota.source.providers={example:'claude'};c.quota.source.sessionPrefixes={example:'claude:'};c.quota.source.timeoutMs=30000;
   c.classes[0].substitute=substitute;
   writeFileSync(file,JSON.stringify(c));
 }

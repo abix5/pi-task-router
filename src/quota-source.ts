@@ -34,7 +34,10 @@ export function bridgeSource(quota:RouterConfig['quota'], deps:{fetch?:typeof fe
     if(!Object.hasOwn(s.providers,provider) || !key)return null;
     const upstream=s.providers[provider]!;
     const url=new URL('/v0/resource/plugins/pi-bridge/usage',s.origin);
-    url.search=new URLSearchParams({provider:upstream,model,session}).toString();
+    // The host namespace is not necessarily the bridge provider. Without an owner
+    // mapping the bridge alone may resolve a bare Pi ID, and only if unambiguous.
+    const prefix=s.sessionPrefixes && Object.hasOwn(s.sessionPrefixes,provider)?s.sessionPrefixes[provider]:'';
+    url.search=new URLSearchParams({provider:upstream,model,session:(prefix??'')+session}).toString();
     const local=new AbortController(), timer=setTimeout(()=>local.abort(),s.timeoutMs);
     const combined=AbortSignal.any([local.signal,signal]);
     try {

@@ -31,9 +31,32 @@ function router(t,policy,serve){
 }
 test('newer evidence for overlapping serving accounts enters, holds and releases the shared provider mode',async t=>{
   const a=['acct-a',.9,base+4*DAY], b=['acct-b',.30,base+3*DAY];
-  const route=router(t,parseConfig(example()),query=>({authIndex:query.get('session')==='first'?a[0]:b[0],accounts:[a,b]}));
+  const route=router(t,parseConfig(example()),query=>({authIndex:query.get('session')==='codex:first'?a[0]:b[0],accounts:[a,b]}));
   assert.equal((await route('first')).chosenRole,'primary');
   const over=await route('second');assert.deepEqual([over.chosenRole,over.selectionReason,over.budget.fresh],['substitute','weekly-budget',true]);
   a[1]=.57;const hold=await route('first');assert.deepEqual([hold.chosenRole,hold.selectionReason,hold.budget.fresh],['substitute','retained-provider-mode',true]);
   a[1]=.9;const released=await route('first');assert.deepEqual([released.chosenRole,released.budget.fresh],['primary',true]);
+});
+
+test('one key, explicit provider, two host namespaces: configured exact identity releases hold; bare remains unknown',async t=>{
+  // Registry provider=openai and bridge provider=codex, but this deployment uses host prefix header:.
+  for(const configured of [false,true]){
+    const policy=example();delete policy.quota.source.sessionPrefixes;
+    if(configured)policy.quota.source.sessionPrefixes={openai:'header:'};
+    const owned=new Set(['header:pi-id']),sent=[];
+    const route=router(t,parseConfig(policy),(query,key)=>{
+      assert.equal(query.get('provider'),'codex');assert.equal(query.get('model'),'gpt-6.2-sol');assert.equal(key,'Bearer ordinary');
+      const id=query.get('session');sent.push(id);
+      const bound=id.includes(':')?owned.has(id):[...owned].filter(k=>k.endsWith(':'+id)).length===1;
+      return {authIndex:bound?'private-account':null,accounts:[['private-account',owned.size===1?.3:.9,base+4*DAY]]};
+    });
+    assert.equal((await route('pi-id')).chosenRole,'substitute');owned.add('claude:pi-id');const next=await route('pi-id');
+    assert.deepEqual([next.chosenRole,next.budget.fresh],configured?['primary',true]:['substitute',false]);
+    assert.deepEqual(sent,Array(2).fill(configured?'header:pi-id':'pi-id'));assert.doesNotMatch(JSON.stringify(next),/pi-id|private-account/);
+  }
+});
+test('session prefix maps reject malformed prefixes and unmapped registry providers',()=>{
+  for(const prefixes of [[],null,{openai:'codex'},{openai:'bad query:'},{other:'codex:'}]){
+    const p=example();p.quota.source.sessionPrefixes=prefixes;assert.throws(()=>parseConfig(p),/quota.source/);
+  }
 });

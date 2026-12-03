@@ -61,6 +61,10 @@
         "anthropic": "claude",
         "openai": "codex"
       },
+      "sessionPrefixes": {
+        "anthropic": "claude:",
+        "openai": "codex:"
+      },
       "timeoutMs": 1000
     },
     "dailyBudgetPercent": 14.285714285714286,

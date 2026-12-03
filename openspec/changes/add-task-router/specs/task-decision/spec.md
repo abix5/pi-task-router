@@ -44,6 +44,10 @@ A replaceable quota source SHALL supply fresh attributable weekly data or report
 - **WHEN** three days have elapsed with defaults and the primary provider has used 52% of its weekly quota
 - **THEN** the router compares 52% to approximately 42.86% allowed, enters substitute mode and can display 52% vs 43%; a later reading within the band does not send it back to primary.
 
+#### Scenario: One client key uses multiple host session namespaces
+- **WHEN** a trusted source policy configures a host session prefix for the primary registry provider and the client key has used two host identities with the same Pi session ID suffix
+- **THEN** the single bridge query names the configured exact primary identity and uses only its bound account; without a binding or with an ambiguous bare identity the reading is unknown. The provider mode remains independent of session identity.
+
 #### Scenario: Serving accounts with overlapping weeks
 - **WHEN** another session supplies a fresh attributable reading for the same primary provider but a different, overlapping seven-day window
 - **THEN** the router applies both thresholds to that account’s own usage and elapsed allowance, retaining the shared provider mode inside the band. Overlap alone is neither stale evidence nor confirmation of a new week.

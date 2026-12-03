@@ -79,7 +79,7 @@ test('accepts explicit protocol forms and loopback HTTP', () => {
 test('custom exact providers, aliases and ordered scale are not tied to the example',()=>{
   const c=sample();c.classes=[{id:'one',description:'D',target:'here/deep/id',substitute:'other'}];
   c.aliases={other:'there/deep/id'};c.effort={levels:['minimal','medium','max'],thresholds:[0.3,1.9]};
-  c.quota.source.providers={here:'a',there:'b'};assert.deepEqual(parseConfig(c),c);
+  c.quota.source.providers={here:'a',there:'b'};c.quota.source.sessionPrefixes={here:'header:'};assert.deepEqual(parseConfig(c),c);
 });
 test('shipped v2 pairs, effort and bridge mapping are explicit',()=>{
   const c=parseConfig(sample());
