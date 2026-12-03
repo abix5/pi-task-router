@@ -31,7 +31,7 @@ function router(t,policy,serve){
 }
 test('newer evidence for overlapping serving accounts enters, holds and releases the shared provider mode',async t=>{
   const a=['acct-a',.9,base+4*DAY], b=['acct-b',.30,base+3*DAY];
-  const route=router(t,parseConfig(example()),query=>({authIndex:query.get('session')==='codex:first'?a[0]:b[0],accounts:[a,b]}));
+  const route=router(t,parseConfig(example()),query=>({authIndex:query.get('session')==='first'?a[0]:b[0],accounts:[a,b]}));
   assert.equal((await route('first')).chosenRole,'primary');
   const over=await route('second');assert.deepEqual([over.chosenRole,over.selectionReason,over.budget.fresh],['substitute','weekly-budget',true]);
   a[1]=.57;const hold=await route('first');assert.deepEqual([hold.chosenRole,hold.selectionReason,hold.budget.fresh],['substitute','retained-provider-mode',true]);
@@ -41,7 +41,7 @@ test('newer evidence for overlapping serving accounts enters, holds and releases
 test('one key, explicit provider, two host namespaces: configured exact identity releases hold; bare remains unknown',async t=>{
   // Registry provider=openai and bridge provider=codex, but this deployment uses host prefix header:.
   for(const configured of [false,true]){
-    const policy=example();delete policy.quota.source.sessionPrefixes;
+    const policy=example();
     if(configured)policy.quota.source.sessionPrefixes={openai:'header:'};
     const owned=new Set(['header:pi-id']),sent=[];
     const route=router(t,parseConfig(policy),(query,key)=>{
@@ -65,7 +65,7 @@ test('six alternating bound previews of one cached document cannot flip provider
   const accounts=[['under',.9,base+4*DAY],['over',.30,base+3*DAY]];
   for(const [first,other,role] of [['under','over','primary'],['over','under','substitute']]){
     let updatedAt=base;
-    const route=router(t,parseConfig(example()),query=>({authIndex:query.get('session').slice('codex:'.length),accounts,updatedAt}));
+    const route=router(t,parseConfig(example()),query=>({authIndex:query.get('session'),accounts,updatedAt}));
     const roles=[];for(const session of [first,other,first,other,first,other])roles.push((await route(session)).chosenRole);
     assert.deepEqual(roles,Array(6).fill(role));
     updatedAt+=700;assert.equal((await route(other)).chosenRole,role==='primary'?'substitute':'primary');
@@ -73,9 +73,19 @@ test('six alternating bound previews of one cached document cannot flip provider
 });
 test('a newer non-transition consumes its snapshot too; equal or intermediate older observations cannot undo it',async t=>{
   const accounts=[['a',.30,base+4*DAY],['b',.9,base+4*DAY]];let updatedAt=base;
-  const route=router(t,parseConfig(example()),query=>({authIndex:query.get('session').slice('codex:'.length),accounts,updatedAt}));
+  const route=router(t,parseConfig(example()),query=>({authIndex:query.get('session'),accounts,updatedAt}));
   assert.equal((await route('a')).chosenRole,'substitute');accounts[0][1]=.57;updatedAt+=200;
   assert.equal((await route('a')).chosenRole,'substitute');assert.equal((await route('b')).chosenRole,'substitute');
   updatedAt-=100;assert.equal((await route('b')).chosenRole,'substitute');
   updatedAt+=400;assert.equal((await route('b')).chosenRole,'primary');
+});
+
+test('shipped single-namespace policy resolves a unique host binding without a guessed prefix',async t=>{
+  const queries=[];
+  const route=router(t,parseConfig(example()),query=>{
+    const id=query.get('session');queries.push(id);
+    // Same client, one matching header: identity. codex: is not an alias for it.
+    return {authIndex:id==='pi-id'||id==='header:pi-id'?'bound-account':null,accounts:[['bound-account',.3,base+4*DAY]]};
+  });
+  const r=await route('pi-id');assert.equal(r.chosenRole,'substitute');assert.deepEqual(queries,['pi-id']);
 });
