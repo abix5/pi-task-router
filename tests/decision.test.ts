@@ -36,7 +36,7 @@ test('decision sends only capped literal task and choices, never dereferences @f
     return scope.classifier(input, sig);
   }, registry, signal);
   assert.equal(calls, 1);
-  assert.deepEqual(h.events.map(e => e.data), [{task:allowed,criteria:{review:'Evaluate an existing change for defects',build:'Implement a change'}}]);
+  assert.deepEqual(h.events.map(e => e.data), [{task:allowed,criteria:{review:'Evaluate an existing change for defects',build:'Implement a change'},effortCriteria:{medium:'Clear task, known path, simple check',high:'Multi-step task with coupled parts',xhigh:'Much uncertainty, shared contracts or costly rollback'}}]);
   assert.deepEqual(registry.lookups, [['example','latest/review'],['example','build']]);
   assert.ok(result.ok);
   assert.equal(result.classId, 'review');
@@ -114,7 +114,7 @@ test('same scores and winner, locally distinct policy-ordered exact model/level 
     {id:'case',description:'case matters',target:'example/Build',substitute:'other/case'},
     {id:'unsupported',description:'requires max',target:'other/unsupported',substitute:'other/max'});
   const byClass={build:.9,review:.07,case:.01,quick:.02,unsupported:0};
-  const classify=async()=>({classId:'review',evidence:{kind:'probabilities' as const,byClass}});
+  const classify=async()=>({classId:'review',effort:'high',effortEvidence:{kind:'choice-only' as const},evidence:{kind:'probabilities' as const,byClass}});
   const all=[model('latest/review',{levels:['low','high']}),model('build')];
   for(const [models,expected] of [
     [all,[{classId:'review',model:'example/latest/review',thinking:'high'},{classId:'build',model:'example/build',thinking:'off'},

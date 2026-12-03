@@ -21,6 +21,7 @@ export function chatJson(config: Extract<ClassifierConfig,{protocol:'openai-chat
     let content: unknown;
     try { content = JSON.parse(first.message.content); } catch { throw new ClassifierFailure('invalid-result'); }
     if (!record(content) || Object.keys(content).length!==1) throw new ClassifierFailure('invalid-result');
-    return {classId:label(content.classId, input.criteria), evidence:{kind:'choice-only'}};
+    label(content.classId,input.criteria);
+    throw new ClassifierFailure('incomplete-answer');
   });
 }

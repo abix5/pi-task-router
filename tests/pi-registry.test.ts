@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { piRegistry, type ClassifierRegistry } from '../src/adapters/pi-registry.ts';
 
 const policy = {protocol:'pi-registry',ref:'service/nested/id',maxTaskChars:20,timeoutMs:1000} as const;
-const input = {task:'my assignment',criteria:{build:'Implement',review:'Evaluate'}};
-const choice = (choice: string) => ({stopReason:'stop',answers:{class:{type:'choice',choice}}});
+const input = {task:'my assignment',criteria:{build:'Implement',review:'Evaluate'},effortCriteria:{medium:'M'}};
+const choice = (choice: string) => ({stopReason:'stop',answers:{class:{type:'choice',choice},effort:{type:'choice',choice:'medium'}}});
 function fixture(result: unknown = choice('review'), missing = false) {
   const model = {id:'nested/id'};
   const lookups: unknown[] = [], requests: unknown[] = [], signals: AbortSignal[] = [];
@@ -15,14 +15,14 @@ function fixture(result: unknown = choice('review'), missing = false) {
   return {run:piRegistry(policy, registry), lookups, requests, signals};
 }
 const live = () => new AbortController().signal;
-test('Pi uses exact typed lookup and one task-only choice question',async () => {
-  const f = fixture(); assert.deepEqual(await f.run(input,live(),Date.now()+1000),{classId:'review',evidence:{kind:'choice-only'}});
+test('Pi uses exact typed lookup and one task and two choice questions',async () => {
+  const f = fixture(); assert.deepEqual(await f.run(input,live(),Date.now()+1000),{classId:'review',effort:'medium',effortEvidence:{kind:'choice-only'},evidence:{kind:'choice-only'}});
   assert.deepEqual(f.lookups,[['classifier','service','nested/id']]);
-  assert.deepEqual(f.requests,[{state:{task:input.task},questions:{class:{type:'choice',instructions:assertInstructions(f.requests[0]),criteria:input.criteria}}}]);
+  assert.deepEqual(f.requests,[{state:{task:input.task},questions:{class:{type:'choice',instructions:assertInstructions(f.requests[0]),criteria:input.criteria},effort:{type:'choice',instructions:assertInstructions(f.requests[0],'effort'),criteria:input.effortCriteria}}}]);
   assert.equal(f.signals[0]?.aborted,false);
 });
-function assertInstructions(request: unknown) {
-  const value = (request as {questions:{class:{instructions:string}}}).questions.class.instructions;
+function assertInstructions(request: unknown, key:'class'|'effort'='class') {
+  const value = (request as {questions:Record<string,{instructions:string}>}).questions[key]!.instructions;
   assert.ok(value.trim()); return value;
 }
 for (const [name,result,reason] of [
@@ -44,10 +44,10 @@ for (const reason of ['timeout','aborted'] as const) test(`Pi ${reason} bounds a
 });
 
 test('native evidence preserves every configured score, without normalization',async()=>{
-  const probabilities={review:0.61,build:0.2};
-  const result={stopReason:'stop',answers:{class:{type:'choice',choice:'build',probabilities}}};
-  assert.deepEqual(await fixture(result).run(input,live(),Date.now()+1000),{classId:'build',evidence:{kind:'probabilities',byClass:probabilities}});
+  const probabilities={review:0.61,build:0.39};
+  const result={stopReason:'stop',answers:{...choice('build').answers,class:{type:'choice',choice:'build',probabilities}}};
+  assert.deepEqual(await fixture(result).run(input,live(),Date.now()+1000),{classId:'build',effort:'medium',effortEvidence:{kind:'choice-only'},evidence:{kind:'probabilities',byClass:probabilities}});
   for(const invalid of [{build:1},{...probabilities,unknown:0},{...probabilities,build:NaN},{...probabilities,review:Infinity},null,undefined]) {
-    await assert.rejects(fixture({...result,answers:{class:{...result.answers.class,probabilities:invalid}}}).run(input,live(),Date.now()+1000),{reason:'invalid-result'});
+    await assert.rejects(fixture({...result,answers:{...result.answers,class:{...result.answers.class,probabilities:invalid}}}).run(input,live(),Date.now()+1000),{reason:'invalid-result'});
   }
 });

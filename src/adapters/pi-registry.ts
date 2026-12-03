@@ -1,6 +1,6 @@
 import type { ClassifierConfig } from '../config.ts';
 import { ClassifierFailure } from '../decision.ts';
-import { bounded, choiceAnswer, classification, question, record } from './shared.ts';
+import { bounded, classification, question, record } from './shared.ts';
 
 /** The registry owns credentials and the actual classifier model type. */
 export interface ClassifierRegistry<M> {
@@ -18,6 +18,6 @@ export function piRegistry<M>(config: Extract<ClassifierConfig,{protocol:'pi-reg
     if (!record(result)) throw new ClassifierFailure('invalid-result');
     if (result.stopReason === 'aborted') throw new ClassifierFailure('aborted');
     if (result.stopReason !== 'stop') throw new ClassifierFailure('unavailable');
-    return classification(choiceAnswer(result), input.criteria);
+    return classification(result, input);
   });
 }

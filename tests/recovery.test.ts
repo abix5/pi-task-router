@@ -7,7 +7,7 @@ import { routeTask } from '../src/route.ts';
 
 const policy = (timeoutMs = 1000) => parseConfig({version:2,effort:{levels:['medium'],thresholds:[]},classifier:{protocol:'pi-registry',ref:'owner/judge',maxTaskChars:50,timeoutMs},
   classes:[{id:'review',target:'example/review',substitute:'other/backup',description:'review changes'}],onFailure:{interactive:'ask',unattended:'block',maxUserRetries:1}});
-const answer = {stopReason:'stop',answers:{class:{type:'choice',choice:'review'}}};
+const answer = {stopReason:'stop',answers:{effort:{type:'choice',choice:'medium'},class:{type:'choice',choice:'review'}}};
 function registry(classify:(model:unknown,input:{state:{task:string}},opts:{signal:AbortSignal}) => Promise<unknown>) {
   return {...fakeRegistry([{provider:'example',id:'review',api:'mock',authenticated:true}]), findOfType:() => ({}), classify};
 }
@@ -59,11 +59,11 @@ test('caller cancellation while dialog is pending closes the request even if a l
   assert.ok(!r.ok); assert.equal(r.reason,'aborted'); await new Promise(resolve => setImmediate(resolve)); assert.equal(calls,1);
 });
 for (const reason of ['timeout','aborted'] as const) test(`an adapter ignoring ${reason} cannot delay or authorize the result`, {timeout:1000}, async () => {
-  const controller = new AbortController(), late = deferred<{classId:string;evidence:{kind:'choice-only'}}>(); const targets = registry(async () => answer);
+  const controller = new AbortController(), late = deferred<import('../src/decision.ts').Classification>(); const targets = registry(async () => answer);
   const pending = decide(policy(reason === 'timeout' ? 15 : 5000),'task',async () => late.promise,targets,controller.signal);
   if (reason === 'aborted') controller.abort();
   const r = await pending; assert.ok(!r.ok); assert.equal(r.reason,reason);
-  late.resolve({classId:'review',evidence:{kind:'choice-only'}}); await new Promise(resolve => setImmediate(resolve)); assert.deepEqual(targets.lookups,[]);
+  late.resolve({effort:'medium',effortEvidence:{kind:'choice-only'},classId:'review',evidence:{kind:'choice-only'}}); await new Promise(resolve => setImmediate(resolve)); assert.deepEqual(targets.lookups,[]);
 });
 test('a silent dialog with explicit deadline returns the original failure',async t=>{
   t.mock.timers.enable({apis:['setTimeout','Date']});

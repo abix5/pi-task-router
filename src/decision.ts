@@ -3,12 +3,18 @@ import type { ClassifierConfig, RouterConfig, ThinkingLevel } from './config.ts'
 // Only this projection crosses the classifier boundary. The adapter holds its
 // own transport config; neither the registry nor worker targets go on the wire.
 export type Evidence = {kind:'choice-only'} | {kind:'probabilities'; byClass:Record<string,number>};
-export type Classification = {classId:string; evidence:Evidence};
+export type EffortEvidence = {kind:'choice-only'} | {kind:'probabilities'; byLevel:Record<string,number>};
+export type Classification = {classId:string; evidence:Evidence; effort:string; effortEvidence:EffortEvidence};
+const effortDescriptions:Record<ThinkingLevel,string>={
+  off:'No deliberation required', minimal:'Trivial task with an immediate check', low:'Straightforward independent steps',
+  medium:'Clear task, known path, simple check', high:'Multi-step task with coupled parts',
+  xhigh:'Much uncertainty, shared contracts or costly rollback', max:'Exceptional uncertainty or irreversible consequences',
+};
 export type Classify = (
-  input: { task: string; criteria: Record<string, string> }, signal: AbortSignal, deadlineMs: number,
+  input: { task: string; criteria: Record<string, string>; effortCriteria:Record<string,string> }, signal: AbortSignal, deadlineMs: number,
 ) => Promise<Classification>;
 
-const adapterReasons = ['auth', 'timeout', 'aborted', 'unavailable', 'invalid-result'] as const;
+const adapterReasons = ['auth', 'timeout', 'aborted', 'unavailable', 'invalid-result', 'incomplete-answer'] as const;
 type AdapterReason = typeof adapterReasons[number];
 export class ClassifierFailure extends Error {
   readonly reason: AdapterReason;
@@ -77,10 +83,11 @@ export async function decide<M extends Model>(config: RouterConfig, task: string
   const identity={adapter,classifier};
   if (signal.aborted) return {...identity,ok:false,reason:'aborted',elapsedMs:null};
   const criteria = Object.fromEntries(config.classes.map(c => [c.id, c.description]));
+  const effortCriteria=Object.fromEntries(config.effort.levels.map(level=>[level,effortDescriptions[level]]));
   const deadlineMs = Date.now() + timeoutMs, start=performance.now();
   const elapsed=()=>Math.round(performance.now()-start);
   try {
-    const answer = await whileLive(signal, () => classify({task:task.slice(0, maxTaskChars), criteria}, signal, deadlineMs), deadlineMs);
+    const answer = await whileLive(signal, () => classify({task:task.slice(0, maxTaskChars), criteria, effortCriteria}, signal, deadlineMs), deadlineMs);
     const metrics={...identity,elapsedMs:elapsed()};
     if (signal.aborted) return {...metrics,ok:false,reason:'aborted'};
     if (Date.now() >= deadlineMs) return {...metrics,ok:false,reason:'timeout'};
@@ -90,7 +97,7 @@ export async function decide<M extends Model>(config: RouterConfig, task: string
     const winner=candidates.find(c=>c.classId===row.id);
     const recommendation:Recommendation=winner ? {selectedClassEligible:true,target:{model:winner.model,thinking:winner.thinking}} :
       {selectedClassEligible:false,target:null,unavailableReason:unavailable.get(row.id)!};
-    return {...metrics,ok:true,classId:row.id,evidence:answer.evidence,why:row.description,candidates,...recommendation};
+    return {...metrics,ok:true,classId:row.id,evidence:answer.evidence,effort:answer.effort,effortEvidence:answer.effortEvidence,why:row.description,candidates,...recommendation};
   } catch (error) {
     const reason = error instanceof ClassifierFailure && adapterReasons.includes(error.reason) ? error.reason : 'unavailable';
     return {...identity,ok:false,elapsedMs:elapsed(),reason:signal.aborted ? 'aborted' : Date.now() >= deadlineMs ? 'timeout' : reason};

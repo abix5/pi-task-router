@@ -22,7 +22,7 @@ function setup(child = false, config = policy) {
     modelRegistry:{...fakeRegistry([{provider:'example',id:'latest/review',api:'mock',authenticated:true}]),
       findOfType:() => ({}), classify:async (_model:unknown, input:{state:{task:string};questions:{class:{criteria:Record<string,string>}}}, opts:{signal:AbortSignal}) => {
         const {classId:choice} = await h.at('existing-parent','preview').classifier({task:input.state.task,criteria:input.questions.class.criteria},opts.signal);
-        return {stopReason:'stop',answers:{class:{type:'choice',choice}}};
+        return {stopReason:'stop',answers:{effort:{type:'choice',choice:'medium'},class:{type:'choice',choice}}};
       }}};
   const previous = process.env.PI_HERDR_AGENTS_SESSION;
   if (child) process.env.PI_HERDR_AGENTS_SESSION = 'child'; else delete process.env.PI_HERDR_AGENTS_SESSION;
@@ -112,7 +112,7 @@ for(const child of [false,true]) test(`tool and human share the exact advisory d
   const run=(task:string)=>tool.execute('one',{task},undefined,undefined,ctx);
   assert.match((await run(' ')).content[0]!.text,/task/i);assert.equal(loads(),0);
   const classify=ctx.modelRegistry.classify;
-  ctx.modelRegistry.classify=async(...args)=>{clock+=42;const r=await classify(...args);return {...r,answers:{class:{...r.answers.class,probabilities:{review:1}}}};};
+  ctx.modelRegistry.classify=async(...args)=>{clock+=42;const r=await classify(...args);return {...r,answers:{...r.answers,class:{...r.answers.class,probabilities:{review:1}}}};};
   const {details,content}=await run('audit');assert.equal(reports.length,0);
   await commands.get('route')!.handler('audit',ctx);
   const data={ok:true,classId:'review',why:'review a change',evidence:{kind:'probabilities',byClass:{review:1}},

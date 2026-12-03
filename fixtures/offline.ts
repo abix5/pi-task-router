@@ -47,7 +47,7 @@ export function offlineHarness(answer: string = 'build') {
         quota: () => record('quota'),
         classifier: async (input: { task: string; criteria: Record<string, string> }, _signal: AbortSignal) => {
           record('decision', structuredClone(input));
-          return {classId:answer,evidence:{kind:'choice-only'} as const};
+          return {classId:answer,effort:'high',effortEvidence:{kind:'choice-only'} as const,evidence:{kind:'choice-only'} as const};
         },
       };
     },

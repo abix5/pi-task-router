@@ -186,26 +186,24 @@ To use a classifier registered in Pi, replace the example's `classifier` with:
 ```
 
 This selects a **classifier**, not a chat model. Pi resolves its credentials;
-only a completed choice matching a configured class is accepted. For Pi 1.7.0’s
+both named choices must complete and match their configured labels. For Pi 1.7.0’s
 native classifier, each call disables automatic retries and supplies a fetch
 that refuses redirects. Custom registry providers are trusted extension code:
 use only providers that honor these per-call options, or use a direct adapter.
 
 ### System One endpoint
 
-The sample posts `{model, state: {task}, questions: {class: …}}` once to the
-**full** `endpoint` (for example `https://classifier.example/v1/systemone`).
-By contrast, Pi's native `typesafe-system-one` provider appends `systemone`:
-configure its **base URL** as `https://classifier.example/v1`, not `…/v1/systemone`.
+One POST to the **full** `endpoint` carries one bounded task and two questions. For example, with a small custom policy:
 
-`strict-pi` checks the choice, numeric probability map and numeric confidence
-expected by Pi 1.7. `choice-only` accepts `{"answers":{"class":{"type":"choice","choice":"build"}}}`
-without scores. Native registry and either System One mode preserve a supplied
-map unchanged: exactly one finite number from 0 to 1 per configured class, no
-extra entries. A malformed map fails; scores are not normalized. Without a map,
-permissive protocols report **choice only, no probabilities**. A scalar confidence
-is never converted to scores. Chat JSON returns only a class ID. The winning
-label is not recomputed from scores.
+```json
+{"model":"decider","state":{"task":"Review the migration"},"questions":{"class":{"type":"choice","instructions":"Choose the deliverable","criteria":{"review":"Evaluate existing work","build":"Implement known behavior"}},"effort":{"type":"choice","instructions":"Choose effort independently","criteria":{"medium":"Known path","high":"Coupled parts"}}}}
+```
+
+```json
+{"answers":{"class":{"type":"choice","choice":"review","probabilities":{"review":0.9,"build":0.1},"confidence":0.9},"effort":{"type":"choice","choice":"high"}}}
+```
+
+This mixed response is valid in `choice-only` mode. `strict-pi` requires probabilities and finite confidence on **each** answer. On either axis, a provided map must contain exactly the configured labels, every value finite in [0,1], with sum within 0.001 of 1. Maps are never normalized. Missing probabilities in permissive mode mean choice only; a missing answer is a failure, not an invitation to retry. The native registry gets the same two questions in one call. Its System One provider appends `systemone` to its **base URL** (`https://classifier.example/v1`), unlike the direct adapter.
 A CLIProxyAPI deployment with a System One plugin and path rewrite is one
 possible endpoint. The adapter sends System One data, not Chat Completions data,
 regardless of the proxy's internal path. No proxy is required or preconfigured.
