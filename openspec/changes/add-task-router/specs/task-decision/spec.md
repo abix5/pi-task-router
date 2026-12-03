@@ -46,11 +46,11 @@ A replaceable quota source SHALL supply fresh attributable weekly data or report
 
 #### Scenario: One client key uses multiple host session namespaces
 - **WHEN** a trusted source policy configures a host session prefix for the primary registry provider and the client key has used two host identities with the same Pi session ID suffix
-- **THEN** the single bridge query names the configured exact primary identity and uses only its bound account; without a binding or with an ambiguous bare identity the reading is unknown. The provider mode remains independent of session identity.
+- **THEN** the single bridge query names the configured exact primary identity and uses only its bound account; without a binding or with an ambiguous bare identity there is no known serving account. The fallback uses only fresh, individually attributable account records for the primary provider.
 
 #### Scenario: Serving accounts with overlapping weeks
 - **WHEN** another session supplies a fresh attributable reading for the same primary provider but a different, overlapping seven-day window
-- **THEN** the router applies both thresholds to that account’s own usage and elapsed allowance, retaining the shared provider mode inside the band. Overlap alone is neither stale evidence nor confirmation of a new week.
+- **THEN** the router applies both thresholds to that account’s own usage and elapsed allowance, retaining that account’s own mode inside the band. Overlap alone is neither stale evidence nor confirmation of a new week.
 
 #### Scenario: Strict edges and reset
 - **WHEN** an exact-fixture daily budget of 14% has accrued for 3 days with a 3-point band
@@ -58,15 +58,19 @@ A replaceable quota source SHALL supply fresh attributable weekly data or report
 
 ### Requirement: Durable provider mode independent of the session
 
-Provider mode SHALL survive Pi restarts in private local state in the Pi agent directory, scoped to the primary provider, independent of row/model and session. On unknown or stale quota, the router SHALL retain the recorded mode; without a known mode it SHALL use primary. Reads, previews, repeated equal samples and availability-triggered substitution MUST NOT cause flapping, rewrites of an already accepted snapshot or loss of another process's updates. No background change SHALL switch a concrete session.
+Each account’s mode, snapshot timestamp/expiry and reset marker SHALL survive restarts in private local state keyed by primary registry provider and opaque account identity. Only a strictly newer valid weekly observation for that account SHALL advance its record. One atomic batch per provider snapshot SHALL preserve unrelated records under concurrent access. A known binding uses only that account’s record, retaining it on stale/unknown readings (primary if absent). Without a binding any fresh substitute record for the primary provider takes precedence; otherwise choose primary. Records past TTL or weekly reset MUST NOT authorize conservative fallback. No background change SHALL switch a concrete session.
 
 #### Scenario: Multiple sessions reuse the same bridge snapshot
-- **WHEN** concurrent processes observe different serving accounts in one provider snapshot with the same observation time
-- **THEN** only the first valid observation accepted under the lock sets the mode for that snapshot. The mode and timestamp SHALL be committed together even if the mode stays unchanged. Equal or older observations MUST NOT change either value; a strictly newer valid snapshot can enter or release a hold.
+- **WHEN** the same snapshot is evaluated in different processes with alternating bindings to over- and under-budget accounts
+- **THEN** each account receives its own stable result; together their fresh records require at most one atomic write and a replay changes neither mode nor record.
+
+#### Scenario: Reset cannot be masked by another account
+- **WHEN** account A enters substitute mode, B reports an in-band reading with a later reset, and then A reports an adjacent new week with no usage
+- **THEN** A immediately returns to primary and B keeps its own mode and reset marker.
 
 #### Scenario: Restart during a budget hold
-- **WHEN** a process persists Anthropic substitute mode, exits, and another Pi process makes a decision on an Anthropic-primary row with stale quota
-- **THEN** the substitute is still selected with a retained-mode reason. OpenAI's mode and previously pinned sessions remain untouched; an unknown provider without state starts primary.
+- **WHEN** another process sees the same bound account with stale telemetry after restart
+- **THEN** the account retains its recorded mode; other accounts, providers and pinned sessions are unaffected.
 
 #### Scenario: Concurrent provider updates
 - **WHEN** two Pi instances record transitions for different providers at nearly the same time

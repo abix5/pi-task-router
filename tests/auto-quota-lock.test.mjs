@@ -8,7 +8,7 @@ import {rpc,until} from '../fixtures/acceptance/rpc.mjs';
 const args=['-e',`${root}/fixtures/acceptance/held-quota.mjs`,'--model','pi-task-router/auto'];
 const command=(p,cmd)=>p.send('prompt',{message:'/fixture-'+cmd});
 const pair=async p=>{const s=await p.send('get_state');return [s.model.provider,s.model.id,s.thinkingLevel];};
-const policies=h=>join(h.agent,'task-router-state.json');
+const policies=h=>join(h.agent,'task-router-account-state.json');
 for(const [sample,id] of [['under','latest/review'],['over','build']]){
   const opts={extraEnv:{...bridgeEnv,BRIDGE_SAMPLE:sample,HOLD_SELECTION:id,TRACE_AUTO:'1',TRACE_SETTER_END:'1'}};
   test(`${sample}: slow quota remains locked; partial ${id} switch rolls back before the observer returns`,async t=>{
