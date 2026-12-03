@@ -1,61 +1,61 @@
 ## Purpose
 
-Give callers classifier evidence and exact model recommendations grounded in the owner's policy and the Pi session that actually asks for advice.
+Let owners route a deliverable and its effort independently, using only eligible model pairs and trustworthy remaining quota for the intended primary route.
 
 ## ADDED Requirements
 
-### Requirement: Owner policy and bounded disclosure
+### Requirement: Generic paired policy and bounded disclosure
 
-The router SHALL load a versioned policy from the user's Pi agent directory, not the project. It MUST validate the classifier, limits, unique class IDs, descriptions, exact targets or one-hop fixed aliases, and explicit Pi thinking levels before sending task text. Credentials MUST be references, not plaintext config keys. Quota policy remains disabled. The classifier SHALL receive only bounded input text and the instructions, class IDs and descriptions needed to classify it; the router MUST NOT read referenced paths, include images, history or target mappings, or log task text, response bodies or credentials.
+The router SHALL load a versioned user-only policy with unique class IDs, descriptions, exact primary `target` and `substitute` registrations, a common ordered effort scale and optional quota source. Rows MUST NOT specify thinking. It SHALL ship a six-class example without hard-coding those classes or providers. It SHALL validate the policy before transport, use credential references, bound task text and time, and send classifiers only task text, questions and criteria, never history, images, referenced files, credentials, worker IDs or quota. Diagnostics MUST omit raw task/response bodies and account identifiers.
 
-#### Scenario: An existing policy lacks a level
-- **WHEN** a class has no thinking recommendation, or the policy requests an unsupported level name, enabled quota, unsafe endpoint or silent fallback
-- **THEN** the decision reports the invalid configuration without calling a classifier or guessing a default; ordinary concrete-model Pi use is unaffected.
+#### Scenario: Example versus owner-specific registry
+- **WHEN** an owner replaces the example with different class and provider IDs
+- **THEN** the same router uses the new policy without code changes; legacy per-row thinking, missing substitutes or invalid effort thresholds fail before sending the task.
 
-#### Scenario: A task asks to execute a file or choose an arbitrary target
-- **WHEN** a submitted task contains a path and instructions to change models
-- **THEN** the router treats the text as data, does not open the path, and accepts only a configured class from the classifier, never a remote target or tool argument.
+### Requirement: Two independent choice answers in one operation
 
-### Requirement: Three bounded classifier protocols with honest evidence
+System One and Pi registry SHALL submit two named choice questions (`class`, `effort`) together; chat JSON SHALL request both enum answers in one completion. Both answers are required. The router SHALL verify label membership and any supplied distribution independently, preserving it without reranking or normalizing. Strict System One requires both probability maps and confidence fields; permissive modes accept missing probabilities, not malformed maps. Chat class/effort label output SHALL be explicitly choice-only. Refusal, incomplete answers, malformed evidence, timeout or cancellation MUST NOT initiate a weaker protocol, additional classifier call or worker dispatch. Native registry transport MUST NOT automatically retry or follow redirects.
 
-The router SHALL support a typed Pi registry classifier, System One (strict Pi or choice-only parsing), and OpenAI-compatible Chat Completions (JSON Schema or JSON Object). It SHALL validate the class and preserve supplied per-class probabilities without altering them. A present map MUST cover the configured class IDs with finite values in [0,1] and no unknown keys; malformed evidence MUST fail, not become choice-only. A protocol permitting a label without a map SHALL explicitly report “choice only, no probabilities”; a label or scalar confidence MUST NOT be converted into a distribution. The operation MUST honor abort/deadline, discard late results and never automatically retry, follow credential-bearing redirects, or switch protocols.
+#### Scenario: Evidence differs by question
+- **WHEN** a permissive endpoint returns valid class probabilities but only an effort label
+- **THEN** the class probabilities remain intact, effort uses its label with no score, and the router does not call again or infer effort confidence from the class answer.
 
-#### Scenario: Typed classifier supplies a distribution
-- **WHEN** the registry's classifier returns a successful choice with a valid probability for each configured class
-- **THEN** the result includes that choice and those probabilities, even for classes with no eligible local candidate; target filtering never renormalizes the scores.
+#### Scenario: Only one question is answered
+- **WHEN** a legacy classifier returns `class` but omits `effort`
+- **THEN** the decision fails with an incomplete-answer reason; no implicit fixed level or resend is permitted.
 
-#### Scenario: System One deployment returns a label alone
-- **WHEN** a valid System One choice omits probabilities
-- **THEN** choice-only mode reports their absence and strict mode rejects the result; if a valid map is supplied it is preserved in either mode, with strict mode also requiring the Pi confidence field.
+### Requirement: Effort score, floor and visible clamp
 
-#### Scenario: Chat JSON returns only its requested class ID
-- **WHEN** the configured output mode returns a completed non-refused JSON object with the requested enum classId and no probabilities
-- **THEN** the result identifies it as choice-only; refusal, truncation, invalid enum or malformed JSON is a failure, never a reason to retry in a weaker mode.
+The router SHALL interpret `effort.levels` as ordered ordinal indices starting at zero. With valid probabilities it SHALL compute the unrounded weighted sum of indices and choose the level whose lower threshold has been reached; thresholds are inclusive upward. Defaults are medium/high/xhigh with thresholds 0.5 and 1.5. Without probabilities it SHALL use the chosen label directly. All rows and both routes use the same requested level. If a model cannot run that level, it SHALL choose the nearest supported configured level at or above the policy floor, disclose requested and effective levels, and never rely on a silent Pi clamp. With no such level the route is ineligible.
 
-#### Scenario: Classifier transport fails
-- **WHEN** a native registry endpoint returns an error or redirect, or a classifier ignores a cancellation and returns late
-- **THEN** there is no resend, redirect follow, worker request or usable late decision.
+#### Scenario: Boundary values and choice-only evidence
+- **WHEN** the default scale produces scores 0.49, 0.5, 1.49 and 1.5
+- **THEN** requested levels are medium, high, high and xhigh respectively; a choice-only `high` requests high without fabricating a numeric score.
 
-### Requirement: Locally eligible class/model/level candidates
+#### Scenario: Same request on a less capable substitute
+- **WHEN** xhigh is requested and the selected substitute supports high but not xhigh
+- **THEN** it uses high and reports xhigh → high; a model supporting only low or off is ineligible under the default floor of medium.
 
-The decision SHALL list the eligible recommendations for **all** configured classes, associated with their class IDs, exact provider/id and recommended thinking level. Eligibility requires an exact physical chat model available and authenticated in the requesting Pi registry, inside its effective model scope and capable of the level. It MUST NOT fuzzy-match, drop a level, list unrelated catalog models, or substitute a different target for the chosen class. The classifier result and the availability of its class target MUST remain distinguishable.
+### Requirement: Attributable remaining-quota substitution
 
-#### Scenario: Two classes share a model at different levels
-- **WHEN** both rows resolve to the same eligible physical model but recommend different supported levels
-- **THEN** both class/ID/level associations appear; a fixed alias to provider `example` and ID `latest/build` renders as `example/latest/build` without truncation.
+Quota sources SHALL be replaceable independently of decision logic. The first adapter SHALL read the documented CLIProxyAPI pi-bridge usage contract; it MUST NOT use pace, spend, token totals or provider averages as remaining quota. For a fresh attributable primary route, ANY applicable 5h or 7d window (including a relevant model-family subcap) at or below `switchAtPercent` SHALL select the row's substitute. A held route stays substituted in the band and returns only when all applicable windows meet `returnAtPercent`, or the limiting window resets with fresh evidence and no other hold or new low window. Defaults are 15 and 20 respectively. Missing, stale, unbound/ambiguous without reliable attribution, or otherwise unknown quota SHALL select the primary for that decision, never imply full or depleted quota. Decisions SHALL NOT re-route a running worker.
 
-#### Scenario: Winning class has no usable target
-- **WHEN** its configured target is absent, unavailable, out of scope, virtual, unauthenticated or cannot run the recommended level
-- **THEN** advice still names the class and its evidence, marks its recommendation unavailable, and lists only other eligible rows (possibly none); the router does not claim that a runner-up won.
+#### Scenario: Thresholds differ on entry and exit
+- **WHEN** the same primary account/window reports fresh remaining percentages 16, 15, 17, 19.99, then 20, with other applicable windows healthy
+- **THEN** successive decisions choose primary, substitute, substitute, substitute, primary; no worker already in progress is affected.
 
-### Requirement: Shared report data
+#### Scenario: Reset and partial recovery
+- **WHEN** a held weekly window resets but another applicable window still qualifies for substitution
+- **THEN** the router does not return to primary; a reset timestamp alone or a stale snapshot cannot prove new headroom. Unknown evidence uses the primary without transferring a hold to another account.
 
-Each decision SHALL identify its mode/outcome, winning class and evidence, eligible class/model/thinking rows, selected target's exact provider/id and recommended thinking level (or explicit unavailable status), `why` equal to the **configured description of the winning class**, classifier identity, adapter name and measured classifier latency in milliseconds. It MUST NOT present a target without its level, classifier-generated reasoning, invented scores, or an operator's recovery pick as the classifier's choice. Failures SHALL identify unknown fields as unavailable rather than fabricate them.
+#### Scenario: Window attribution matters
+- **WHEN** an unrelated model family's weekly cap is low or the account to serve this model cannot be identified reliably
+- **THEN** the router does not use that reading to substitute. A verified low applicable cap for the actual primary route can cause substitution even if the common weekly pool is healthy.
 
-#### Scenario: An explicit pick differs from the classifier winner
-- **WHEN** the winning class has no eligible target and the user explicitly picks another eligible model/level
-- **THEN** the report distinguishes the classifier's original evidence and description from the effective target pair marked as a user pick; if classification itself failed it shows the failure, not a fictional winning class or why.
+### Requirement: Local eligibility and explainable decision
 
-#### Scenario: Advice and execution share provenance
-- **WHEN** the same task and policy yield a scored decision in tool, preview or auto mode
-- **THEN** each result includes the exact configured description, classifier/adapter identity, measured latency and model/level pairs; mode indicates whether anything was actually applied.
+The router SHALL distinguish class evidence, effort evidence, quota policy and model eligibility. It SHALL identify both configured exact IDs and the selected role/reason for the winning row, and expose eligible candidates across classes in the requesting Pi's available authenticated physical chat registry and effective scope. Neither classifier output nor an ineligible primary is permission to silently use another model. A policy-selected but ineligible route SHALL be visibly unavailable for advice and require explicit recovery or failure for auto. No chat probes or provider retries.
+
+#### Scenario: Low quota selects an unavailable substitute
+- **WHEN** the winning row's primary is verified low but the configured substitute is unavailable, unauthenticated, virtual, out of scope or has no permitted effort
+- **THEN** advice identifies both IDs and the unusable choice; auto offers eligible explicit picks or fails. It never silently sends to the primary, another class or a weaker level below the floor.

@@ -6,7 +6,7 @@ Make routing available without a particular spawner and switch the current sessi
 
 ### Requirement: Advisory tool and human preview
 
-The router SHALL expose `route_task` with task text as its sole argument and `/route <task>` as its human-facing equivalent. Both SHALL return or display the same class, evidence, candidates and availability status, or a clear failure. The tool result MUST be readable by the calling model. Neither SHALL switch model or thinking, launch a session, send the task to a worker, modify another tool call or require a spawn tool. They SHALL work in child sessions as in any other Pi session.
+The router SHALL expose `route_task` with task text as its sole argument and `/route <task>` as its human-facing equivalent. Both SHALL return or display the same class, effort, quota selection reason, candidates and availability status, or a clear failure. The tool result MUST be readable by the calling model. Neither SHALL switch model or thinking, launch a session, send the task to a worker, modify another tool call or require a spawn tool. They SHALL work in child sessions as in any other Pi session.
 
 #### Scenario: Model asks before deciding how to delegate
 - **WHEN** a model calls `route_task` with nonempty task text, with Herdr, a different plugin, or no spawner installed
@@ -50,14 +50,18 @@ Continue, resume and fork SHALL use Pi's current selection, not a separate “al
 
 ### Requirement: Visible classifier report
 
-After every auto decision or `/route` preview the router SHALL present one report of its outcome. In the interactive session window it SHALL fit 80 terminal columns, show the target as `provider/id · thinking`, render labeled per-class probability bars with numeric values when supplied (otherwise “choice only, no probabilities”), and show why, classifier/adapter and measured latency. Preview MUST NOT imply a switch. Every eligible candidate shown MUST include its level. The `route_task` response SHALL expose the same data in structured form for the caller. In no-UI print, JSON or RPC the router SHALL emit one concise single-line report on stderr for each decision, never corrupting stdout or adding a worker turn.
+After every auto decision or `/route` preview the router SHALL present one report of its outcome. The card SHALL fit 80 terminal columns, show the selected `provider/id · effective level`, winning class and runners-up with percentages, effort percentages (all three by default) and derived score when available, then classifier/adapter and measured latency. Missing evidence SHALL be explicitly labeled choice-only for the corresponding question; missing scores MUST NOT be invented. The header SHALL show a short primary-provider/window/percent suffix **only if quota caused substitution**. There SHALL be no quota line. A clamped level MUST show the requested → effective change. Preview SHALL NOT imply a switch. `route_task` SHALL return the same decision structured, including both configured model IDs, the chosen role and reason, both evidence sets, eligible candidates and levels. Print/JSON/RPC SHALL emit one concise sanitized stderr line per decision without changing tool-result/stdout or run-failure channels.
 
-#### Scenario: Scored and scoreless decisions
-- **WHEN** a scored auto selection and a choice-only `/route` preview complete in an 80-column window
-- **THEN** both appear in the session, the scored report has one labeled bar per configured class, the preview has no bars, and long identifiers/descriptions remain readable without overflowing the window.
+#### Scenario: Verified low quota versus unknown quota
+- **WHEN** a scored review maps to high and the primary's verified weekly remaining is 14%
+- **THEN** a substituted header can read `auto → openai/gpt-6.2-sol · high  (anthropic 7d 14% left)` above class, effort and via lines. When quota is unknown the eligible primary is chosen and neither a quota suffix nor a quota line appears.
+
+#### Scenario: Independent labels and scoreless effort
+- **WHEN** a permissive classifier supplies class probabilities but only an effort label, and the model needs an effort clamp
+- **THEN** the report shows actual class percentages, the effort choice and explicit absence of probabilities, and the requested/effective change; it never draws a synthetic chart or reports a fake score.
 
 #### Scenario: Unattended report
-- **WHEN** an unattended decision completes, is recovered explicitly, or fails
+- **WHEN** an unattended decision completes or fails
 - **THEN** one sanitized router line on stderr identifies outcome, pair if known, evidence or its absence, classifier and latency if known; normal tool results, RPC frames and run errors retain their own channels.
 
 ### Requirement: Explicit recovery, never a fallback worker
