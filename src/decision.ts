@@ -48,7 +48,7 @@ export type Decision = Verdict & {adapter:ClassifierConfig['protocol']; classifi
 
 // Snapshot the invoking registry's available set once. Keep config order and
 // class associations, including when multiple rows name the same model.
-export function eligibleRows<M extends Model>(config:RouterConfig, registry:ChatRegistry<M>) {
+export function eligibleRows<M extends Model>(config:RouterConfig, registry:ChatRegistry<M>, requested?:ThinkingLevel) {
   const candidates:Candidate[]=[], unavailable=new Map<string,Ineligibility>();
   let available:readonly M[];
   try { available=registry.getAvailable(); }
@@ -62,9 +62,9 @@ export function eligibleRows<M extends Model>(config:RouterConfig, registry:Chat
         unavailable.set(row.id,'ineligible-target');
       } else if (!registry.hasConfiguredAuth(model)) {
         unavailable.set(row.id,'auth');
-      } else if (!available.some(m=>m.provider===provider && m.id===id) || !registry.supportedLevels(model).includes(row.thinking)) {
+      } else if (!available.some(m=>m.provider===provider && m.id===id) || !requested || !registry.supportedLevels(model).includes(requested)) {
         unavailable.set(row.id,'ineligible-target');
-      } else candidates.push({classId:row.id,model:target,thinking:row.thinking});
+      } else candidates.push({classId:row.id,model:target,thinking:requested});
     } catch { unavailable.set(row.id,'unavailable'); }
   }
   return {candidates,unavailable};

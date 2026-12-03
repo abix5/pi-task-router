@@ -20,13 +20,14 @@ worker ID, and thinking level with ones your providers actually support. Set
 
 ```json
 {
-  "version": 1,
+  "version": 2,
   "classifier": {
     "protocol": "system-one", "response": "choice-only",
     "endpoint": "https://classifier.example/v1/systemone", "model": "decider",
     "apiKeyEnv": "TASK_ROUTER_KEY", "timeoutMs": 2500, "maxTaskChars": 4000
   },
-  "classes": [{"id": "review", "description": "Review a change for defects", "target": "example/reviewer", "thinking": "high"}],
+  "classes": [{"id": "review", "description": "Review a change for defects", "target": "example/reviewer", "substitute": "other/reviewer"}],
+  "effort": {"levels":["medium","high","xhigh"],"thresholds":[0.5,1.5]},
   "onFailure": {"interactive": "ask", "unattended": "block", "maxUserRetries": 0}
 }
 ```
@@ -41,7 +42,7 @@ pi -e . --model pi-task-router/auto "review this change"
 ```
 
 The preview discloses bounded task text to your classifier but starts no worker.
-See [the full example](examples/task-router.json) for multiple classes and aliases.
+See [the full example](examples/task-router.json) for the six example pairs.
 
 ## Route the next user request
 
@@ -145,18 +146,9 @@ The loader takes a new snapshot on request, never searches the current project,
 and does not probe an endpoint. Missing/invalid settings fail the decision;
 ordinary Pi startup does not need a config.
 
-- `version`: `1`. Unknown fields are rejected, including plaintext API key fields.
-- `classes`: a nonempty array. Each row has a unique `id`, a nonblank
-  `description` for the classifier, one `target`, and a required `thinking` level. Use letters, digits,
-  dots, underscores or hyphens for class IDs and local alias names.
-- Migrating an older version-1 policy: keep `version: 1` and add `thinking` to **every** row.
-  Use `off`, `minimal`, `low`, `medium`, `high`, `xhigh` or `max`. Pick a level your
-  target supports. There is no implicit default or automatic downgrade.
-- `target`: an exact `provider/model` (everything after the first slash is the
-  model ID), or a name in the optional `aliases` object. An alias maps directly
-  to an exact ID; no chains or shortlists. For example `reviewer` in the sample
-  maps to `example/latest/review`. Provider-published aliases are pinned by ID,
-  not by upstream deployment.
+- Migrate to `version: 2`: replace every row's fixed `thinking` with an explicit `substitute` and add a shared `effort` scale. Old quota thresholds and plaintext API keys are rejected, not translated.
+- `classes` is nonempty. Each unique `id` has a nonblank `description`, `target` and `substitute`. Both routes must match exact registrations in **your** installation (provider, then everything after the first slash), or one-hop names in `aliases` mapping to exact IDs.
+- `effort.levels` lists unique Pi levels in increasing order; the first is the floor. Set one fewer strictly increasing numeric `thresholds`, each greater than zero and at most the last ordinal index. The example uses medium/high/xhigh.
 - `classifier`: all protocols require integer `timeoutMs` (1–120000) and
   `maxTaskChars` (1–65536). Choose **one** protocol and its own fields:
 
@@ -174,7 +166,7 @@ ordinary Pi startup does not need a config.
   even for a preview. The router only sends bounded input text and class criteria, never images, history or target mappings. It does not open paths or expand templates. Pi may already have folded CLI file arguments or stdin into the text **before** the router sees it; that text is not redacted.
 - `onFailure`: `interactive: "ask"`, `unattended: "block"`, integer
   `maxUserRetries` (0–3). No automatic retry or fallback model.
-- `quota`: omit or set `{"enabled": false}`. No quota service is consulted.
+- `quota`: omit or set `{"enabled": false}` to disable. The example declares a CLIProxyAPI pi-bridge source; replace its origin, key environment reference and registry-provider → upstream-provider mappings with your own installation’s values. Weekly settings are `dailyBudgetPercent` (default 100/7) and `hysteresisPoints` (default 3).
 
 ## Development
 

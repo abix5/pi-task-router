@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { parseConfig } from '../src/config.ts';
 import { ClassifierFailure, decide } from '../src/decision.ts';
 
-const policy = () => parseConfig(JSON.parse(fs.readFileSync(new URL('../examples/task-router.json', import.meta.url), 'utf8')));
+const policy = () => parseConfig(JSON.parse(fs.readFileSync(new URL('../fixtures/task-router.json', import.meta.url), 'utf8')));
 const model = (id: string, extra: Partial<FakeModel> = {}): FakeModel => ({provider:'example', id, api:'fake-chat', authenticated:true, ...extra});
 
 test('decision sends only capped literal task and choices, never dereferences @files', async t => {
@@ -110,9 +110,9 @@ test('exact ID is eligible despite differently cased catalog twin', async () => 
 
 test('same scores and winner, locally distinct policy-ordered exact model/level candidates', async () => {
   const c=policy();
-  c.classes.push({...c.classes[0]!,id:'quick',thinking:'low'},
-    {id:'case',description:'case matters',target:'example/Build',thinking:'off'},
-    {id:'unsupported',description:'requires max',target:'reviewer',thinking:'max'});
+  c.classes.push({...c.classes[0]!,id:'quick'},
+    {id:'case',description:'case matters',target:'example/Build',substitute:'other/case'},
+    {id:'unsupported',description:'requires max',target:'other/unsupported',substitute:'other/max'});
   const byClass={build:.9,review:.07,case:.01,quick:.02,unsupported:0};
   const classify=async()=>({classId:'review',evidence:{kind:'probabilities' as const,byClass}});
   const all=[model('latest/review',{levels:['low','high']}),model('build')];

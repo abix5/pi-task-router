@@ -12,12 +12,15 @@ export type ClassifierConfig = Limits & (
 const levels = ['off','minimal','low','medium','high','xhigh','max'] as const;
 export type ThinkingLevel = typeof levels[number];
 export interface RouterConfig {
-  version: 1;
+  version: 2;
   classifier: ClassifierConfig;
-  classes: { id: string; description: string; target: string; thinking: ThinkingLevel }[];
+  classes: { id: string; description: string; target: string; substitute: string }[];
   aliases?: Record<string, string>;
   onFailure: { interactive: 'ask'; unattended: 'block'; maxUserRetries: number };
-  quota?: { enabled: false };
+  effort: {levels:ThinkingLevel[]; thresholds:number[]};
+  quota?: { enabled:false } | {dailyBudgetPercent:number; hysteresisPoints:number; source:{
+    type:'cliproxyapi-pi-bridge'; origin:string; apiKeyEnv:string; providers:Record<string,string>; timeoutMs:number
+  }};
 }
 
 // Only developer-authored field names/reasons reach errors, never input values.
@@ -73,13 +76,47 @@ function classifier(v: unknown): ClassifierConfig {
   return invalid('protocol or response mode');
 }
 
+function effortScale(value:unknown): RouterConfig['effort'] {
+  const scale=object(value,['levels','thresholds'],'effort');
+  if (!Array.isArray(scale.levels) || !scale.levels.length) invalid('effort.levels');
+  const ordered=scale.levels.map((v,i,a)=>{
+    const n=levels.indexOf(v);
+    if(n<0 || (i>0 && n<=levels.indexOf(a[i-1]))) invalid('effort.levels (expected increasing Pi levels)');
+    return levels[n]!;
+  });
+  if(!Array.isArray(scale.thresholds) || scale.thresholds.length!==ordered.length-1) invalid('effort.thresholds');
+  const thresholds=scale.thresholds.map((v,i,a)=>{
+    if(typeof v!=='number' || !Number.isFinite(v) || v<=0 || v>ordered.length-1 || (i>0 && v<=a[i-1])) invalid('effort.thresholds');
+    return v;
+  });
+  return {levels:ordered,thresholds};
+}
+function quotaConfig(value:unknown): NonNullable<RouterConfig['quota']> {
+  const q=object(value,['source','dailyBudgetPercent','hysteresisPoints','enabled'],'quota (use dailyBudgetPercent and hysteresisPoints)');
+  if(q.enabled===false){object(q,['enabled'],'disabled quota fields');return {enabled:false};}
+  object(q,['source','dailyBudgetPercent','hysteresisPoints'],'quota fields');
+  const s=object(q.source,['type','origin','apiKeyEnv','providers','timeoutMs'],'quota.source fields');
+  const origin=endpoint(s.origin);
+  if(!/^https?:\/\/[^/]+\/?$/u.test(origin)) invalid('quota.source.origin');
+  if(s.type!=='cliproxyapi-pi-bridge' || typeof s.apiKeyEnv!=='string' || !/^[A-Za-z_][A-Za-z0-9_]*$/u.test(s.apiKeyEnv)) invalid('quota.source');
+  if(!s.providers || typeof s.providers!=='object' || Array.isArray(s.providers) || !Object.keys(s.providers).length) invalid('quota.source.providers');
+  const providers=Object.fromEntries(Object.entries(s.providers).map(([k,v])=>[label(k,'provider'),label(v,'proxy provider')]));
+  const daily=q.dailyBudgetPercent===undefined ? 100/7 : q.dailyBudgetPercent;
+  const band=q.hysteresisPoints===undefined ? 3 : q.hysteresisPoints;
+  if(typeof daily!=='number' || !(daily>0 && daily<=100)) invalid('quota.dailyBudgetPercent');
+  if(typeof band!=='number' || !(band>=0 && band<100)) invalid('quota.hysteresisPoints');
+  return {source:{type:s.type,origin,apiKeyEnv:s.apiKeyEnv,providers,timeoutMs:integer(s.timeoutMs,1,120000,'quota.source.timeoutMs')},dailyBudgetPercent:daily,hysteresisPoints:band};
+}
+
 export function parseConfig(value: unknown): RouterConfig {
-  const c = object(value, ['version','classifier','classes','aliases','onFailure','quota'], 'top-level fields');
-  if (c.version !== 1) invalid('version');
+  const c = object(value, ['version','classifier','classes','aliases','onFailure','quota','effort'], 'top-level fields');
+  if (c.version === 1) invalid('migrate to v2: replace row thinking with substitute and add the shared effort scale');
+  if (c.version !== 2) invalid('version');
   const policy = object(c.onFailure, ['interactive','unattended','maxUserRetries'], 'onFailure');
   if (policy.interactive !== 'ask' || policy.unattended !== 'block') invalid('onFailure');
   const maxUserRetries = integer(policy.maxUserRetries, 0, 3, 'maxUserRetries');
-  if (c.quota !== undefined && object(c.quota, ['enabled'], 'quota').enabled !== false) invalid('quota');
+  const effort=effortScale(c.effort);
+  const quota=c.quota===undefined ? undefined : quotaConfig(c.quota);
 
   let aliases: Record<string, string> | undefined;
   if (c.aliases !== undefined) {
@@ -89,18 +126,19 @@ export function parseConfig(value: unknown): RouterConfig {
   if (!Array.isArray(c.classes) || c.classes.length === 0) invalid('classes');
   const ids = new Set<string>();
   const classes = c.classes.map((v, index) => {
-    const row = object(v, ['id','description','target','thinking'], 'class fields');
+    if(v && typeof v==='object' && Object.hasOwn(v,'thinking')) invalid(`classes[${index}].thinking: replace with substitute and shared effort`);
+    const row = object(v, ['id','description','target','substitute'], 'class fields');
     const id = label(row.id, 'class id');
     if (ids.has(id)) invalid('duplicate class id');
     ids.add(id);
     const target = text(row.target, 'target');
     if (!aliases || !Object.hasOwn(aliases, target)) exact(target, 'target');
-    const thinking = levels.find(level => level === row.thinking);
-    if (!thinking) invalid(`classes[${index}].thinking (expected ${levels.join('|')})`);
-    return {id, description:text(row.description, 'class description'), target, thinking};
+    const substitute=text(row.substitute,'substitute');
+    if(!aliases || !Object.hasOwn(aliases,substitute)) exact(substitute,'substitute');
+    return {id, description:text(row.description, 'class description'), target, substitute};
   });
-  return {version:1, classifier:classifier(c.classifier), classes, ...(aliases && {aliases}),
-    onFailure:{interactive:'ask', unattended:'block', maxUserRetries}, ...(c.quota !== undefined && {quota:{enabled:false}})};
+  return {version:2, effort, classifier:classifier(c.classifier), classes, ...(aliases && {aliases}),
+    onFailure:{interactive:'ask', unattended:'block', maxUserRetries}, ...(quota && {quota})};
 }
 
 /** Pass Pi's getAgentDir() here; never probe cwd or fall back to project files. */

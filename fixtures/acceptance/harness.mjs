@@ -1,4 +1,4 @@
-import {existsSync, readFileSync, realpathSync, writeFileSync, mkdirSync, mkdtempSync, rmSync, copyFileSync} from 'node:fs';
+import {existsSync, readFileSync, realpathSync, writeFileSync, mkdirSync, mkdtempSync, rmSync} from 'node:fs';
 import {join, dirname, resolve, delimiter} from 'node:path';
 import {tmpdir} from 'node:os';
 import {fileURLToPath} from 'node:url';
@@ -18,7 +18,10 @@ export function harness(t, {tarball}={}) {
   const agent=join(home,'.pi/agent'); mkdirSync(agent,{recursive:true});
   const routerRoot=tarball?join(agent,'package'):root;
   if(tarball) execFileSync('tar',['-xzf',tarball,'-C',agent]);
-  copyFileSync(join(routerRoot,'examples/task-router.json'),join(agent,'task-router.json'));
+  // Start with the packaged policy, then map its routes to this offline registry.
+  const policy=JSON.parse(readFileSync(join(routerRoot,'examples/task-router.json'),'utf8'));
+  const fixture=JSON.parse(readFileSync(join(root,'fixtures/task-router.json'),'utf8'));
+  writeFileSync(join(agent,'task-router.json'),JSON.stringify({...policy,classes:fixture.classes,aliases:fixture.aliases,quota:fixture.quota}));
   writeFileSync(join(agent,'settings.json'),JSON.stringify({defaultProvider:'example',defaultModel:'parent'}));
   const trace=join(home,'trace'); writeFileSync(trace,'');
   const env={HOME:home,PATH:dirname(process.execPath),LANG:'en_US.UTF-8',PI_CODING_AGENT_DIR:agent,PI_OFFLINE:'1',TASK_ROUTER_KEY:'fake',TRACE:trace};

@@ -7,8 +7,8 @@ import type { Report } from '../src/report.ts';
 import type { RouteCommand, RouteTool } from '../index.ts';
 
 const layout={visibleWidth:()=>0,wrapTextWithAnsi:()=>[]}; // renderer tested against Pi's real TUI separately
-const policy = parseConfig({version:1, classifier:{protocol:'pi-registry',ref:'example/decider',timeoutMs:1000,maxTaskChars:40},
-  classes:[{id:'review',description:'review a change',thinking:'off',target:'example/latest/review'}],
+const policy = parseConfig({version:2,effort:{levels:['medium'],thresholds:[]}, classifier:{protocol:'pi-registry',ref:'example/decider',timeoutMs:1000,maxTaskChars:40},
+  classes:[{id:'review',description:'review a change',substitute:'other/backup',target:'example/latest/review'}],
   onFailure:{interactive:'ask',unattended:'block',maxUserRetries:1}});
 
 function setup(child = false, config = policy) {
