@@ -1,5 +1,8 @@
 import type { ClassifierConfig, RouterConfig, ThinkingLevel } from './config.ts';
 
+import type {ReadBudget} from './budget-reader.ts';
+import type {Budget} from './weekly-budget.ts';
+
 // Only this projection crosses the classifier boundary. The adapter holds its
 // own transport config; neither the registry nor worker targets go on the wire.
 export type Evidence = {kind:'choice-only'} | {kind:'probabilities'; byClass:Record<string,number>};
@@ -48,8 +51,11 @@ export type Candidate = Pair & {classId:string};
 type Ineligibility = 'auth'|'ineligible-target'|'unavailable';
 type Recommendation = {selectedClassEligible:true; target:Pair} |
   {selectedClassEligible:false; target:null; unavailableReason:Ineligibility};
-type Verdict = ({ok:true; why:string; candidates:Candidate[]; requested:ThinkingLevel; score:number|null} & Classification & Recommendation) |
-  {ok:false; reason:AdapterReason};
+type Selection={primary:string; substitute:string; chosenRole:'primary'|'substitute'|null;
+  selectionReason:'primary'|'primary-unavailable'|'weekly-budget'|'retained-provider-mode'|'ineligible';
+  primaryUnavailableReason?:Ineligibility; budget?:{fresh:boolean; evidence:Budget['evidence']}};
+type Verdict = ({ok:true; why:string; candidates:Candidate[]; requested:ThinkingLevel; score:number|null} & Classification & Recommendation & Selection) |
+  {ok:false; reason:AdapterReason|'quota-state'};
 export type Decision = Verdict & {adapter:ClassifierConfig['protocol']; classifier:string; elapsedMs:number|null};
 
 export function requestedEffort(scale:RouterConfig['effort'], choice:string, evidence:EffortEvidence) {
@@ -98,7 +104,7 @@ export function eligibleRows<M extends Model>(config:RouterConfig, registry:Chat
 }
 
 export async function decide<M extends Model>(config: RouterConfig, task: string, classify: Classify,
-  registry: ChatRegistry<M>, signal: AbortSignal): Promise<Decision> {
+  registry: ChatRegistry<M>, signal: AbortSignal, readBudget?:ReadBudget): Promise<Decision> {
   const {protocol:adapter, timeoutMs, maxTaskChars} = config.classifier;
   const classifier= config.classifier.protocol==='pi-registry' ? config.classifier.ref : config.classifier.model;
   const identity={adapter,classifier};
@@ -116,10 +122,29 @@ export async function decide<M extends Model>(config: RouterConfig, task: string
     if (!row) return {...metrics,ok:false,reason:'invalid-result'};
     const effort=requestedEffort(config.effort,answer.effort,answer.effortEvidence);
     const {candidates,unavailable}=eligibleRows(config,registry,effort.requested);
-    const winner=candidates.find(c=>c.classId===row.id);
+    const exact=(name:string)=>config.aliases && Object.hasOwn(config.aliases,name)?config.aliases[name]!:name;
+    const primary=exact(row.target), substitute=exact(row.substitute);
+    let winner=candidates.find(c=>c.classId===row.id), budget:Budget|undefined;
+    const primaryUnavailableReason=unavailable.get(row.id);
+    if(winner && config.quota && 'source' in config.quota){
+      try {
+        if(!readBudget)throw Error();
+        const bounded=AbortSignal.any([signal,AbortSignal.timeout(Math.max(0,60_000-Math.ceil(performance.now()-start)))]);
+        const q=config.quota;
+        budget=await whileLive(bounded,()=>readBudget(q,primary,bounded));
+      } catch {return {...metrics,ok:false,reason:signal.aborted?'aborted':performance.now()-start>=60_000?'timeout':'quota-state'};}
+    }
+    let reason:Selection['selectionReason']='primary', role:Selection['chosenRole']='primary', failure=primaryUnavailableReason;
+    if(!winner || budget?.mode==='substitute'){
+      reason=winner ? budget!.reason : 'primary-unavailable';role='substitute';
+      const alt=eligibleRows({...config,classes:[row]},registry,effort.requested,'substitute');winner=alt.candidates[0];failure=alt.unavailable.get(row.id);
+      if(winner && !candidates.some(c=>c.classId===row.id && c.model===winner!.model))candidates.push(winner);
+    }
+    const selection:Selection={primary,substitute,chosenRole:winner?role:null,selectionReason:winner?reason:'ineligible',
+      ...(primaryUnavailableReason && {primaryUnavailableReason}),...(budget && {budget:{fresh:budget.fresh,evidence:budget.evidence??budget.record}})};
     const recommendation:Recommendation=winner ? {selectedClassEligible:true,target:{model:winner.model,thinking:winner.thinking}} :
-      {selectedClassEligible:false,target:null,unavailableReason:unavailable.get(row.id)!};
-    return {...metrics,...effort,ok:true,classId:row.id,evidence:answer.evidence,effort:answer.effort,effortEvidence:answer.effortEvidence,why:row.description,candidates,...recommendation};
+      {selectedClassEligible:false,target:null,unavailableReason:failure!};
+    return {...metrics,...effort,...selection,ok:true,classId:row.id,evidence:answer.evidence,effort:answer.effort,effortEvidence:answer.effortEvidence,why:row.description,candidates,...recommendation};
   } catch (error) {
     const reason = error instanceof ClassifierFailure && adapterReasons.includes(error.reason) ? error.reason : 'unavailable';
     return {...identity,ok:false,elapsedMs:elapsed(),reason:signal.aborted ? 'aborted' : Date.now() >= deadlineMs ? 'timeout' : reason};

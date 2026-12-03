@@ -1,3 +1,4 @@
+import type {ReadBudget} from './budget-reader.ts';
 import { chatJson } from './adapters/chat-json.ts';
 import { piRegistry, type ClassifierRegistry } from './adapters/pi-registry.ts';
 import { systemOne } from './adapters/system-one.ts';
@@ -6,11 +7,11 @@ import { decide, whileLive, type Decision, type ChatRegistry } from './decision.
 
 export type Registry = ChatRegistry & ClassifierRegistry<unknown>;
 
-function attempt(config: RouterConfig, task: string, registry: Registry, signal: AbortSignal) {
+function attempt(config: RouterConfig, task: string, registry: Registry, signal: AbortSignal, readBudget?:ReadBudget) {
   const c = config.classifier;
   const classify = c.protocol === 'pi-registry' ? piRegistry(c, registry)
     : c.protocol === 'system-one' ? systemOne(c) : chatJson(c);
-  return decide(config, task, classify, registry, signal);
+  return decide(config, task, classify, registry, signal, readBudget);
 }
 
 type Ask = (message:string, options:string[], opts:{signal:AbortSignal;timeout:number}) => Promise<string | undefined>;
@@ -22,14 +23,14 @@ export function blocked(result: Extract<Outcome,{ok:false}>) {
 
 /** One invocation owns its policy snapshot and retry budget. No dispatch authority here. */
 export async function routeTask(readPolicy: () => Promise<RouterConfig>, task:string, registry:Registry,
-  signal:AbortSignal, ask?:Ask): Promise<Outcome> {
+  signal:AbortSignal, ask?:Ask, readBudget?:ReadBudget): Promise<Outcome> {
   const aborted = {ok:false,reason:'aborted'} as const;
   let config:RouterConfig | undefined;
   let detail:string|undefined;
   try { config = await whileLive(signal, readPolicy); } catch (error) { if (error instanceof ConfigError) detail=error.message; }
   let retries = config?.onFailure.maxUserRetries ?? 0;
   while (!signal.aborted) {
-    const result:Outcome = config ? await attempt(config, task, registry, signal) : {ok:false,reason:'config',detail};
+    const result:Outcome = config ? await attempt(config, task, registry, signal,readBudget) : {ok:false,reason:'config',detail};
     if (signal.aborted) return 'adapter' in result ? {...aborted,adapter:result.adapter,classifier:result.classifier,elapsedMs:result.elapsedMs} : aborted;
     if (result.ok || result.reason === 'aborted' || !ask) return result;
     const options = retries > 0 ? ['Retry','Cancel'] : ['Cancel'];

@@ -1,3 +1,4 @@
+import {agentDirectory,budgetReader} from './budget-reader.ts';
 import {eligibleRows,whileLive,type Candidate} from './decision.ts';
 import type {RouterConfig} from './config.ts';
 import {scopedRegistry,operatorDialog} from './context.ts';
@@ -12,7 +13,8 @@ export function autoResolver(readPolicy:()=>Promise<RouterConfig>,levels:()=>Pro
   return async(text:string,ctx:LiveContext,signal:AbortSignal,commit:Commit,sameSession:()=>boolean,checkLive:()=>void):Promise<PreparedPair>=>{
     const registry=scopedRegistry(ctx,await whileLive(signal,levels));
     let policy:RouterConfig|undefined;
-    const result=await routeTask(async()=>policy=await readPolicy(),text,registry,signal);
+    const result=await routeTask(async()=>policy=await readPolicy(),text,registry,signal,undefined,
+      budgetReader(agentDirectory,ctx.sessionManager?.getSessionId(),undefined,undefined,checkLive));
     const candidates=()=>{
       if(!policy)return [];
       if(result.ok)return eligibleRows(policy,registry,result.requested).candidates;
@@ -38,7 +40,12 @@ export function autoResolver(readPolicy:()=>Promise<RouterConfig>,levels:()=>Pro
         if(!target || Date.now()>=deadline)throw new RouteFailure(`${reason}; choice cancelled or expired`);
         picked=target;
       }
-      const live=()=>candidates().some(c=>c.classId===target.classId && c.model===target.model && c.thinking===target.thinking);
+      const live=()=>{
+        const allowed=!picked && policy && result.ok && result.chosenRole==='substitute'
+          ? eligibleRows({...policy,classes:policy.classes.filter(c=>c.id===result.classId)},registry,result.requested,'substitute').candidates
+          : candidates();
+        return allowed.some(c=>c.classId===target.classId && c.model===target.model && c.thinking===target.thinking);
+      };
       const sep=target.model.indexOf('/'),physical=registry.find(target.model.slice(0,sep),target.model.slice(sep+1));
       if(!physical || !live() || ctx.model?.provider!=='pi-task-router' || ctx.model.id!=='auto')throw new RouteFailure('selection or eligibility changed');
       await commit(physical,target.thinking,()=>{

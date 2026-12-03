@@ -1,7 +1,7 @@
 import type { Registry } from './route.ts';
 
 export type RouterContext = {
-  mode?:string; hasUI: boolean; ui: {notify(message:string, type?:'info'|'error'):void;
+  sessionManager?:{getSessionId():string}; mode?:string; hasUI: boolean; ui: {notify(message:string, type?:'info'|'error'):void;
     select(message:string, options:string[], opts:{signal:AbortSignal;timeout:number}):Promise<string|undefined>};
   modelRegistry: Omit<Registry,'supportedLevels'>; scopedModels?:readonly {model:{provider:string;id:string}}[]; signal?: AbortSignal;
 };

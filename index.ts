@@ -1,3 +1,4 @@
+import {agentDirectory,budgetReader} from './src/budget-reader.ts';
 import {autoResolver} from './src/apply.ts';
 import {registerAuto} from './src/auto.ts';
 import { loadConfig, type RouterConfig } from './src/config.ts';
@@ -44,7 +45,7 @@ export function registerRouter(pi: Commands, readPolicy: () => Promise<RouterCon
     const lifetime=session.signal;
     const signal=AbortSignal.any([lifetime,...(ctx.signal?[ctx.signal]:[]),...(call?[call]:[])]);
     const decision=await routeTask(readPolicy,task,scopedRegistry(ctx,await levels()),signal,
-      mode==='preview' ? operatorDialog(ctx) : undefined);
+      mode==='preview' ? operatorDialog(ctx) : undefined,budgetReader(agentDirectory,ctx.sessionManager?.getSessionId()));
     return {stale:lifetime.aborted,report:advisoryReport(mode,signal.aborted && decision.ok ? {ok:false,reason:'aborted'} : decision)};
   }
   const interactive=(ctx:RouterContext)=>ctx.mode==='tui' && ctx.hasUI;

@@ -63,13 +63,13 @@ for (const [name, candidate, reason] of [
   ['missing',undefined,'ineligible-target'], ['non-chat', model('build',{type:'classifier'}),'ineligible-target'],
   ['dynamic',model('build',{api:'pi-virtual'}),'ineligible-target'], ['missing auth',model('build',{authenticated:false}),'auth'],
   ['not available',model('build',{available:false}),'ineligible-target'],
-] as const) test(`rejects ${name} without selecting a substitute`, async () => {
+] as const) test(`rejects ${name} without selecting an unconfigured alternative`, async () => {
   const h = offlineHarness();
   const registry = fakeRegistry([model('alternative'), ...(candidate ? [candidate] : [])]);
   const result = await decide(policy(),'secret prompt',h.at('parent','call').classifier,registry,new AbortController().signal);
-  assert.ok(result.ok && !result.selectedClassEligible); assert.equal(result.unavailableReason,reason);
+  assert.ok(result.ok && !result.selectedClassEligible); assert.equal(result.primaryUnavailableReason,reason);assert.equal(result.unavailableReason,'ineligible-target');
   assert.equal(result.target,null); assert.deepEqual(result.candidates,[]);
-  assert.deepEqual(registry.lookups,[['example','latest/review'],['example','build']]);
+  assert.deepEqual(registry.lookups,[['example','latest/review'],['example','build'],['standby','build']]);
   assert.deepEqual(h.events.map(e=>e.kind), ['decision']);
 });
 
