@@ -49,3 +49,21 @@ test('abort during auth restores the saved auto pair and a fresh task routes nor
   await p.prompt('fresh after abort');assert.deepEqual(h.events().filter(e=>e.kind==='decision').map(e=>e.task),['abort while checking auth','fresh after abort']);
   assert.deepEqual(h.events().filter(e=>e.kind==='chat').map(e=>[e.task[0].text,e.thinking]),[['fresh after abort','high']]);
 });
+
+import {enableBudget,bridgeEnv} from '../fixtures/acceptance/budget.mjs';
+test('budget substitute receives the original message and selected level on CLI launch and repeated /model selections',t=>{
+  const h=harness(t);enableBudget(h);
+  const opts={extraEnv:{...bridgeEnv,TRACE_AUTO:'1'}},settings=()=>JSON.parse(readFileSync(join(h.agent,'settings.json'))),before=settings();
+  const r=h.run(['--model',auto,'-p','launch'],opts);
+  assert.match(r.stderr,/Auto · applied:.*example\/build · high.*over daily budget/);
+  h.tty('auto-turns',[],opts);
+  const events=h.events(),trace=events.filter(e=>['decision','quota','chat'].includes(e.kind));
+  assert.deepEqual(trace.map(e=>e.kind==='chat'?[e.model,e.thinking,e.task[0].text]:[e.kind,e.task??e.model]),[
+    ['decision','launch'],['quota','latest/review'],['build','high','launch'],
+    ['parent','off','first concrete'],['parent','off','second concrete'],
+    ['decision','first auto'],['quota','latest/review'],['build','high','first auto'],['build','high','still concrete'],
+    ['decision','second auto'],['quota','latest/review'],['build','high','second auto']]);
+  const reports=readFileSync(events.findLast(e=>e.kind==='start').file,'utf8').trim().split('\n').map(JSON.parse).filter(e=>e.customType==='pi-task-router:report');
+  assert.deepEqual(reports.map(e=>[e.data.status,e.data.chosenRole,e.data.effective]),Array(2).fill(['applied','substitute','high']));
+  for(const key of ['defaultProvider','defaultModel','defaultThinkingLevel'])assert.equal(settings()[key],before[key]);
+});
