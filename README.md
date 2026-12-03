@@ -243,3 +243,9 @@ Pi source: `dist/core/agent-session.js:2103–2111,2917–2918` and
   demonstrates a bounded choice question with named criteria. Here the answer
   names a local task class; there is no post-edit switch or default worker
   on failure. [Upstream MIT notice](notices/PI-LICENSE).
+
+### Weekly quota source
+
+Only the user agent policy can configure the trusted bridge origin. The router makes one cached `GET /v0/resource/plugins/pi-bridge/usage` with `X-Pi-Contract: 2` and an ordinary client bearer key from `apiKeyEnv` (not a management key). Map the **primary** registry provider to `claude` or `codex`; its physical model ID must be the model name accepted by that proxy. The query contains that model, mapped provider, and current Pi session ID, not task text. No refresh, redirect, retry, or admin endpoint is used.
+
+The bridge must bind that exact model/session and client key to one serving account. A new session may have no affinity until after its first completed request. Missing or ambiguous bindings, expired cache entries, family caps and nonweekly windows supply no evidence; the router never averages accounts or estimates weekly quota from pace. Claude's common `seven-day` group and Codex's duration-confirmed `7d Window` are supported.
