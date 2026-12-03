@@ -1,6 +1,6 @@
 ## Purpose
 
-Let owners route a deliverable and its effort independently, using only eligible model pairs and trustworthy remaining quota for the intended primary route.
+Let owners route a deliverable and its effort independently, using only eligible model pairs and the intended primary provider’s weekly budget and local availability.
 
 ## ADDED Requirements
 
@@ -36,26 +36,38 @@ The router SHALL interpret `effort.levels` as ordered ordinal indices starting a
 - **WHEN** xhigh is requested and the selected substitute supports high but not xhigh
 - **THEN** it uses high and reports xhigh → high; a model supporting only low or off is ineligible under the default floor of medium.
 
-### Requirement: Attributable remaining-quota substitution
+### Requirement: Daily budget for the primary provider's weekly window
 
-Quota sources SHALL be replaceable independently of decision logic. The first adapter SHALL read the documented CLIProxyAPI pi-bridge usage contract; it MUST NOT use pace, spend, token totals or provider averages as remaining quota. For a fresh attributable primary route, ANY applicable 5h or 7d window (including a relevant model-family subcap) at or below `switchAtPercent` SHALL select the row's substitute. A held route stays substituted in the band and returns only when all applicable windows meet `returnAtPercent`, or the limiting window resets with fresh evidence and no other hold or new low window. Defaults are 15 and 20 respectively. Missing, stale, unbound/ambiguous without reliable attribution, or otherwise unknown quota SHALL select the primary for that decision, never imply full or depleted quota. Decisions SHALL NOT re-route a running worker.
+A replaceable quota source SHALL supply fresh attributable weekly data or report unknown. The CLIProxyAPI pi-bridge adapter SHALL read the documented usage contract for the **primary** route's provider and relevant serving account, without using the substitute's quota, provider averages, unrelated subcaps, five-hour windows, token totals or burn-rate estimates. For a valid current seven-day window the router SHALL compute `allowed = dailyBudgetPercent × ((now − (resetTime − 7 days)) / 1 day)` and `used = 100 × (1 − remainingFraction)`, using continuous elapsed days, percentages and unrounded values. The default daily budget SHALL be `100/7` and the default hysteresis SHALL be 3 percentage points. `used > allowed + hysteresisPoints` selects substitute mode; `used < allowed − hysteresisPoints` selects primary; inside the band **including either edge** retains mode. A confirmed fresh reset starts a new week in primary and applies the same test to its data. Invalid/stale or missing evidence SHALL NOT imply a reset or mode change.
 
-#### Scenario: Thresholds differ on entry and exit
-- **WHEN** the same primary account/window reports fresh remaining percentages 16, 15, 17, 19.99, then 20, with other applicable windows healthy
-- **THEN** successive decisions choose primary, substitute, substitute, substitute, primary; no worker already in progress is affected.
+#### Scenario: Advance through the week
+- **WHEN** three days have elapsed with defaults and the primary provider has used 52% of its weekly quota
+- **THEN** the router compares 52% to approximately 42.86% allowed, enters substitute mode and can display 52% vs 43%; a later reading within the band does not send it back to primary.
 
-#### Scenario: Reset and partial recovery
-- **WHEN** a held weekly window resets but another applicable window still qualifies for substitution
-- **THEN** the router does not return to primary; a reset timestamp alone or a stale snapshot cannot prove new headroom. Unknown evidence uses the primary without transferring a hold to another account.
+#### Scenario: Strict edges and reset
+- **WHEN** an exact-fixture daily budget of 14% has accrued for 3 days with a 3-point band
+- **THEN** 45% and 39% used both retain the existing mode, more than 45% enters substitute mode, and less than 39% enters primary mode. A fresh new window releases the old week's hold unless its own data already breaches the upper edge.
 
-#### Scenario: Window attribution matters
-- **WHEN** an unrelated model family's weekly cap is low or the account to serve this model cannot be identified reliably
-- **THEN** the router does not use that reading to substitute. A verified low applicable cap for the actual primary route can cause substitution even if the common weekly pool is healthy.
+### Requirement: Durable provider mode independent of the session
 
-### Requirement: Local eligibility and explainable decision
+Provider mode SHALL survive Pi restarts in private local state in the Pi agent directory, scoped to the primary provider, independent of row/model and session. On unknown or stale quota, the router SHALL retain the recorded mode; without a known mode it SHALL use primary. Reads, previews, repeated equal samples and availability-triggered substitution MUST NOT cause flapping, per-sample rewrites or loss of another process's updates. No background change SHALL switch a concrete session.
 
-The router SHALL distinguish class evidence, effort evidence, quota policy and model eligibility. It SHALL identify both configured exact IDs and the selected role/reason for the winning row, and expose eligible candidates across classes in the requesting Pi's available authenticated physical chat registry and effective scope. Neither classifier output nor an ineligible primary is permission to silently use another model. A policy-selected but ineligible route SHALL be visibly unavailable for advice and require explicit recovery or failure for auto. No chat probes or provider retries.
+#### Scenario: Restart during a budget hold
+- **WHEN** a process persists Anthropic substitute mode, exits, and another Pi process makes a decision on an Anthropic-primary row with stale quota
+- **THEN** the substitute is still selected with a retained-mode reason. OpenAI's mode and previously pinned sessions remain untouched; an unknown provider without state starts primary.
 
-#### Scenario: Low quota selects an unavailable substitute
-- **WHEN** the winning row's primary is verified low but the configured substitute is unavailable, unauthenticated, virtual, out of scope or has no permitted effort
-- **THEN** advice identifies both IDs and the unusable choice; auto offers eligible explicit picks or fails. It never silently sends to the primary, another class or a weaker level below the floor.
+#### Scenario: Concurrent provider updates
+- **WHEN** two Pi instances record transitions for different providers at nearly the same time
+- **THEN** a third process reads both intact; older observations cannot undo a newer transition. No credentials or raw account IDs are stored.
+
+### Requirement: Local availability and generic substitution
+
+The router SHALL first test the winning row's primary in the requesting Pi (exact ID, physical chat model, available auth, effective scope and permitted effort). If unavailable, it SHALL choose the same-row substitute with reason `primary-unavailable` without changing quota mode. If available, it SHALL choose the substitute only when that primary provider is in substitute mode. Both roles MUST pass the same eligibility checks and use the same requested effort; a disclosed permitted clamp is allowed. A chosen but unusable substitute MUST NOT lead to a silent fallback, cross-row reroute or provider retry. Advice SHALL identify both configured roles, class and effort evidence, effective choice, reason and locally eligible candidates; auto SHALL require explicit recovery or fail when the configured choice cannot run.
+
+#### Scenario: OpenAI-primary review with missing auth
+- **WHEN** the shipped review row wins and `openai/gpt-6.2-sol` is missing, out of scope or lacks auth, while `anthropic/claude-opus-5-5` is eligible
+- **THEN** the router selects the Anthropic substitute at the same requested effort with the unavailability reason, without changing either provider's persisted mode. If OpenAI is available, only **OpenAI's** budget mode governs that row.
+
+#### Scenario: Substitute itself cannot run
+- **WHEN** primary unavailability or the primary provider's budget mode calls for a substitute that is also ineligible
+- **THEN** advice identifies both IDs and the failure; auto asks for an eligible explicit pick or fails unattended, without attempting a worker call.

@@ -6,7 +6,7 @@ Make routing available without a particular spawner and switch the current sessi
 
 ### Requirement: Advisory tool and human preview
 
-The router SHALL expose `route_task` with task text as its sole argument and `/route <task>` as its human-facing equivalent. Both SHALL return or display the same class, effort, quota selection reason, candidates and availability status, or a clear failure. The tool result MUST be readable by the calling model. Neither SHALL switch model or thinking, launch a session, send the task to a worker, modify another tool call or require a spawn tool. They SHALL work in child sessions as in any other Pi session.
+The router SHALL expose `route_task` with task text as its sole argument and `/route <task>` as its human-facing equivalent. Both SHALL return or display the same class, effort, selection reason, candidates and availability status, or a clear failure. The tool result MUST be readable by the calling model. Neither SHALL switch model or thinking, launch a session, send the task to a worker, modify another tool call or require a spawn tool. They SHALL work in child sessions as in any other Pi session.
 
 #### Scenario: Model asks before deciding how to delegate
 - **WHEN** a model calls `route_task` with nonempty task text, with Herdr, a different plugin, or no spawner installed
@@ -50,11 +50,15 @@ Continue, resume and fork SHALL use Pi's current selection, not a separate “al
 
 ### Requirement: Visible classifier report
 
-After every auto decision or `/route` preview the router SHALL present one report of its outcome. The card SHALL fit 80 terminal columns, show the selected `provider/id · effective level`, winning class and runners-up with percentages, effort percentages (all three by default) and derived score when available, then classifier/adapter and measured latency. Missing evidence SHALL be explicitly labeled choice-only for the corresponding question; missing scores MUST NOT be invented. The header SHALL show a short primary-provider/window/percent suffix **only if quota caused substitution**. There SHALL be no quota line. A clamped level MUST show the requested → effective change. Preview SHALL NOT imply a switch. `route_task` SHALL return the same decision structured, including both configured model IDs, the chosen role and reason, both evidence sets, eligible candidates and levels. Print/JSON/RPC SHALL emit one concise sanitized stderr line per decision without changing tool-result/stdout or run-failure channels.
+After every auto decision or `/route` preview the router SHALL present one report of its outcome. The card SHALL fit 80 terminal columns, show the selected `provider/id · effective level`, winning class and runners-up with percentages, effort percentages (all three by default) and derived score when available, then classifier/adapter and measured latency. Missing evidence SHALL be explicitly labeled choice-only for the corresponding question; missing scores MUST NOT be invented. The header SHALL show a short reason suffix **only on actual substitution**: primary unavailability, verified weekly usage vs elapsed allowance, or retained budget mode. It MUST NOT present stale evidence as a fresh threshold crossing. There SHALL be no quota line. A clamped level MUST show the requested → effective change. Preview SHALL NOT imply a switch. `route_task` SHALL return the same decision structured, including both configured model IDs, the chosen role and reason, both evidence sets, eligible candidates and levels. Print/JSON/RPC SHALL emit one concise sanitized stderr line per decision without changing tool-result/stdout or run-failure channels.
 
-#### Scenario: Verified low quota versus unknown quota
-- **WHEN** a scored review maps to high and the primary's verified weekly remaining is 14%
-- **THEN** a substituted header can read `auto → openai/gpt-6.2-sol · high  (anthropic 7d 14% left)` above class, effort and via lines. When quota is unknown the eligible primary is chosen and neither a quota suffix nor a quota line appears.
+#### Scenario: Over budget versus unavailable
+- **WHEN** a build task at high effort uses its OpenAI substitute because the Anthropic primary is over budget
+- **THEN** the header can read `auto → openai/gpt-6.2-sol · high  (anthropic over daily budget: 7d 52% used vs 43% allowed)`, wrapping to fit. A substitution caused by a missing primary instead says `(primary unavailable)`; primary selection has no suffix or quota line.
+
+#### Scenario: Install from the shipped package and restart Pi
+- **WHEN** an owner installs the packaged module using its README, copies `examples/task-router.json` to the documented Pi agent directory, supplies the configured credential references and restarts Pi
+- **THEN** `route_task`, `/route` and the selectable auto model load without development flags; the shipped six rows, common effort scale and CLIProxyAPI weekly budget settings load, and a later restart preserves recorded provider mode.
 
 #### Scenario: Independent labels and scoreless effort
 - **WHEN** a permissive classifier supplies class probabilities but only an effort label, and the model needs an effort clamp
@@ -66,7 +70,7 @@ After every auto decision or `/route` preview the router SHALL present one repor
 
 ### Requirement: Explicit recovery, never a fallback worker
 
-On auto decision failure, including a missing winning target, the router SHALL explain why. In a confirmed interactive UI it SHALL offer the eligible concrete model/level choices for an explicit pick or cancellation. Without an eligible choice there is no dispatch. In print, JSON, RPC (even with UI plumbing) or unknown modes it MUST fail the run with a reason, without asking, automatically retrying or silently selecting a model. A stale decision MUST NOT affect another session.
+On auto decision failure, including an unusable selected substitute (a missing primary alone is not failure), the router SHALL explain why. In a confirmed interactive UI it SHALL offer the eligible concrete model/level choices for an explicit pick or cancellation. Without an eligible choice there is no dispatch. In print, JSON, RPC (even with UI plumbing) or unknown modes it MUST fail the run with a reason, without asking, automatically retrying or silently selecting a model. A stale decision MUST NOT affect another session.
 
 #### Scenario: User resolves a classification failure
 - **WHEN** the classifier fails but there are eligible choices in interactive mode
