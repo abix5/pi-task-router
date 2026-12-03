@@ -69,3 +69,20 @@ test('stock Pi cannot retry a failed auto prompt on a newly selected worker',asy
   assert.match(p.events.findLast(e=>e.type==='agent_end').messages.at(-1).errorMessage,/classifier deadline expired/);
   assert.match(p.stderr(),/timeout/);
 });
+
+import {enableBudget,bridgeEnv} from '../fixtures/acceptance/budget.mjs';
+test('budget-selected substitute missing: no unattended fallback to the still-eligible primary',async t=>{
+  const h=harness(t);enableBudget(h,'example/absent');
+  const p=rpc(t,h,args,{extraEnv:bridgeEnv}),end=await p.prompt('must not fall back');
+  assert.match(end.messages.at(-1).errorMessage,/substitute unavailable/);
+  assert.equal(lines(p.stderr()).length,1);assert.ok(!p.events.some(e=>['extension_ui_request','auto_retry_start'].includes(e.type)));
+  assert.deepEqual(h.events().filter(e=>['decision','quota','chat','setter'].includes(e.kind)).map(e=>e.kind),['decision','quota']);
+});
+test('interactive recovery can explicitly pick a substitute-only pair from another row',t=>{
+  const h=harness(t);policy(h,c=>{unavailable(c);c.classes[1].target='example/absent';c.classes[1].substitute='example/build';});
+  h.tty('recovery-pick',args,{extraEnv:{REASONING_BUILD:'1',TRACE_AUTO:'1'}});
+  const events=h.events(),reports=readFileSync(events.find(e=>e.kind==='start').file,'utf8').trim().split('\n').map(JSON.parse).filter(e=>e.customType==='pi-task-router:report');
+  assert.equal(reports.length,1);const {data}=reports[0];
+  assert.deepEqual([data.status,data.classId,data.effort,data.target,data.picked],['picked','review','high',null,{classId:'build',model:'example/build',thinking:'high'}]);
+  assert.deepEqual(events.filter(e=>e.kind==='chat').map(e=>[e.model,e.thinking]),[['build','high']]);
+});

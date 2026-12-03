@@ -17,17 +17,24 @@ export function autoResolver(readPolicy:()=>Promise<RouterConfig>,levels:()=>Pro
       budgetReader(agentDirectory,ctx.sessionManager?.getSessionId(),undefined,undefined,checkLive));
     const candidates=()=>{
       if(!policy)return [];
-      if(result.ok)return eligibleRows(policy,registry,result.requested).candidates;
-      // Without effort evidence only offer explicit supported pairs, never infer a level.
-      const p=policy;
-      return p.effort.levels.flatMap(level=>eligibleRows(p,registry,level).candidates.filter(c=>c.thinking===level));
+      const p=policy, choices:Candidate[]=[];
+      // Recovery is the operator's decision, not an automatic cross-row fallback.
+      // Without effort evidence offer the supported levels explicitly.
+      for(const level of result.ok?[result.requested]:p.effort.levels){
+        for(const role of ['target','substitute'] as const){
+          for(const c of eligibleRows(p,registry,level,role).candidates){
+            if((result.ok || level===c.thinking) && !choices.some(x=>x.classId===c.classId && x.model===c.model && x.thinking===c.thinking))choices.push(c);
+          }
+        }
+      }
+      return choices;
     };
     let choices:Candidate[]|undefined, picked:Candidate|undefined;
     try {
       checkLive();
       let target=result.ok && result.target ? {...result.target,classId:result.classId} : undefined;
       if(!target){
-        const reason=result.ok?'winning target unavailable':`classification failed: ${result.reason}`;
+        const reason=result.ok?'configured substitute unavailable':`classification failed: ${result.reason}`;
         choices=candidates();
         const ask=operatorDialog(ctx);
         if(!ask)throw new RouteFailure(reason);
@@ -41,8 +48,8 @@ export function autoResolver(readPolicy:()=>Promise<RouterConfig>,levels:()=>Pro
         picked=target;
       }
       const live=()=>{
-        const allowed=!picked && policy && result.ok && result.chosenRole==='substitute'
-          ? eligibleRows({...policy,classes:policy.classes.filter(c=>c.id===result.classId)},registry,result.requested,'substitute').candidates
+        const allowed=!picked && policy && result.ok
+          ? eligibleRows({...policy,classes:policy.classes.filter(c=>c.id===result.classId)},registry,result.requested,result.chosenRole==='substitute'?'substitute':'target').candidates
           : candidates();
         return allowed.some(c=>c.classId===target.classId && c.model===target.model && c.thinking===target.thinking);
       };

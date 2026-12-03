@@ -68,7 +68,8 @@ changes are not saved or replayed. You can change models again after routing
 finishes. The router does not change your global defaults.
 
 If classification fails or the winner is unavailable, the TUI offers eligible
-model/level pairs. Only an explicit pick starts a worker. The card distinguishes
+model/level pairs from either configured role. Even if the primary is still eligible,
+a budget-selected substitute that cannot run does not fall back to it. Only an explicit pick starts a worker. The card distinguishes
 **User pick** from the original classification. Cancel, no eligible choices,
 session replacement or dialog expiry (60 seconds) means no worker is called.
 Print, JSON and RPC never ask: text print exits 1, JSON and RPC emit a terminal
