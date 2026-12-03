@@ -36,14 +36,14 @@ def wait_for(condition):
     raise RuntimeError("missing Pi UI milestone: " + repr(screen[-2200:]))
 
 
-def recorded(kind, reason=None):
+def recorded(kind, reason=None, minimum=1):
     try:
         with open(os.environ["TRACE"]) as f:
             f.seek(trace_offset)  # ignore events from the preceding restore cases
-            return any(
+            return sum(
                 e["kind"] == kind and (reason is None or e.get("reason") == reason)
                 for e in map(json.loads, f)
-            )
+            ) >= minimum
     except (FileNotFoundError, json.JSONDecodeError):
         return False  # the writer has not finished its trace line yet
 
@@ -69,6 +69,20 @@ try:
         wait_for(lambda: recorded("setter-returned"))
         os.write(fd,b"/fixture-noop\r")
         wait_for(lambda: recorded("noop"))
+    elif mode == "quota-esc":
+        wait_for(lambda: recorded("start", "startup"))
+        os.write(fd,b"never route the late sample\r")
+        wait_for(lambda: recorded("quota-wait"))
+        os.write(fd,b"\x1b")
+        wait_for(lambda: recorded("ended"))
+        os.write(fd,b"/fixture-current\r")
+        wait_for(lambda: recorded("current"))
+        os.write(fd,b"/model example/parent\r")
+        wait_for(lambda: recorded("selected", "example/parent"))
+        os.write(fd,b"/fixture-release-quota\r")
+        wait_for(lambda: recorded("quota-return"))
+        os.write(fd,b"/fixture-current\r")
+        wait_for(lambda: recorded("current", minimum=2))
     elif mode == "locked-selection":
         wait_for(lambda: recorded("start", "startup"))
         os.write(fd,b"attempt while locked\r")
