@@ -216,10 +216,9 @@ For a chat classifier, use a full Chat Completions URL, for example:
 {"protocol":"openai-chat-json","endpoint":"https://classifier.example/v1/chat/completions","model":"advisor","output":"json-schema","apiKeyEnv":"TASK_ROUTER_KEY","timeoutMs":2500,"maxTaskChars":4000}
 ```
 
-`json-schema` requests strict structured output with `classId` constrained to
-your class IDs. Choose `json-object` explicitly for services that support JSON
+`json-schema` requests strict structured output with two required enum fields: `classId` from the class IDs and `effort` from the configured levels. Choose `json-object` explicitly for services that support JSON
 objects but not schemas. Both modes require a completed, non-refused JSON
-answer with an exact local class ID. Neither retries in a weaker mode, follows
+answer such as `{"classId":"review","effort":"high"}` with exactly those keys. Both answers are choice-only: no probabilities or numeric effort score. Neither retries in a weaker mode, follows
 redirects, or treats a reply as a worker model name.
 
 ## Known limitations
