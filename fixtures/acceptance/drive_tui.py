@@ -112,7 +112,7 @@ try:
             os.write(fd, b'CALL {"name":"route_task","arguments":{"task":"inspect"}}\r')
         title = "Advice" if mode == "tool-card" else "Preview"
         wait_for(lambda: (title + " · recommended").encode() in screen)
-        wait_for(lambda: b"Source  decider" in screen)
+        wait_for(lambda: b"Via     decider" in screen)
     else:
         wait_for(lambda: recorded("start", "startup"))
         for cmd, reason in [("/new", "new"), ("/reload", "reload")]:

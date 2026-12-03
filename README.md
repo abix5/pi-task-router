@@ -88,7 +88,7 @@ startup fallback; the router only acts if the resulting selection is auto.
 In an operator session, run `/route review this migration`. Pi displays the
 chosen class and eligible model/level (for example `review → example/latest/review · high`).
 The classifier can still choose a class whose target is unavailable in this session.
-In that case preview names the class but recommends no substitute.
+In that case preview checks only the configured substitute in the same row. If neither role is eligible it reports the class and both IDs without recommending a worker.
 Preview sends the bounded task text to your configured classifier, so do not
 include anything you would not disclose to it. It does **not** send a worker
 prompt, launch a child or change your conversation’s model. `/route` without
@@ -118,7 +118,7 @@ advice never sends the task to a worker. For example:
 | --- | --- |
 | Scored: review .8, build .2 | `evidence.byClass` contains those values unchanged; `target` might be `example/latest/review · high`. `candidates` lists eligible class/model/level rows. |
 | Label only: review | `evidence.kind` is `choice-only`; there is no score map. `why` is the configured review description. |
-| Review wins but its model or level is unavailable | The class and evidence remain; `selectedClassEligible` is false, `target` is null, and `unavailableReason` explains why. Other eligible rows are not substitutions. |
+| Review wins but its primary is unavailable | If eligible, the same-row substitute is recommended with `selectionReason: "primary-unavailable"`. No quota is read or changed. If that substitute is unavailable too, `selectedClassEligible` is false, `target` is null, and `unavailableReason` explains why. |
 | Invalid policy before classification | `status: "failed"`, `reason: "config"`; no winning class, why, or fabricated classifier latency. |
 
 ### Where reports appear
@@ -127,8 +127,8 @@ In the interactive session `/route` adds one saved **Preview** card below the
 conversation. Reopening the session redraws it without classifying again or
 feeding it to the model. The tool shows an **Advice** card inside its normal
 result instead. Both fit 80 terminal columns and wrap to narrower windows.
-Bars and numeric percentages appear only for reported probabilities; a label
-alone reads “choice only, no probabilities”. **Source** identifies the classifier,
+Class and effort percentages appear only for reported probabilities; a label
+alone reads “choice only, no probabilities”. **Via** identifies the classifier,
 adapter and elapsed classifier time, not time spent choosing a response.
 
 Print, JSON and RPC emit one single-line summary on **stderr** per decision.
@@ -251,3 +251,15 @@ Only the user agent policy can configure the trusted bridge origin. The router m
 The bridge must bind that exact model/session and client key to one serving account. A new session may have no affinity until after its first completed request. Missing or ambiguous bindings, expired cache entries, family caps and nonweekly windows supply no evidence; the router never averages accounts or estimates weekly quota from pace. Claude's common `seven-day` group and Codex's duration-confirmed `7d Window` are supported.
 
 Allowance accrues continuously from `weekly reset − 7 days`: allowed percent = `dailyBudgetPercent × elapsed fractional days`. More than 3 percentage points above allowance (by default) selects the substitute; more than 3 below releases it. Equality or readings inside the band retain the mode. A confirmed fresh new week starts in primary and is evaluated immediately; passing the old reset time alone is not confirmation. A five-hour floor is deliberately absent: it would require independent hold and reset rules.
+
+Fresh decisions and previews share `task-router-state.json` in the Pi agent directory. Each primary registry provider has its own mode: a hold on Anthropic affects Anthropic-primary build and diagnose, not OpenAI-primary review. A restart or missing reading preserves that hold; without history the router uses primary. Disabling quota bypasses both state and source, not local eligibility. State errors block a recommendation rather than discarding a hold. If a crashed process leaves `task-router-state.json.lock`, confirm no process is updating routing state before removing the empty lock directory; do not delete the state file to clear a lock.
+
+Example header after three days, when the Anthropic build primary has used 52% against 43% allowed (wrapped on narrow screens):
+
+```text
+Auto · applied → openai/gpt-6.2-sol · high (anthropic over daily budget: 7d 52% used vs 43% allowed)
+```
+
+A fresh reading inside the band shows `(anthropic budget hold)`. Without a fresh reading the same choice shows `(anthropic budget hold: last known)`, never old numbers presented as current. An availability-driven substitution says `(primary unavailable)`. A primary recommendation has no suffix. There is no quota row or change to the existing quota footer.
+
+The tool returns exact `primary`, `substitute`, `chosenRole` and `selectionReason` separately from `evidence` (class) and `effortEvidence`. `score` is unrounded or null, `requested` is common to both roles, and `effective` matches `target.thinking` when eligible. `clamp` is null unless that model required a permitted adjustment (for example `{"requested":"xhigh","effective":"high"}`).

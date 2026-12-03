@@ -50,6 +50,45 @@ exports[`card: unavailable 1`] = `
 └──────────────────────────────────────┘
 `;
 
+exports[`current report: crossing 1`] = `
+┌─────────────────────────────────────────────────────────────────────────────┐
+│ Auto · applied → openai/gpt-6.2-sol · high (anthropic over daily budget: 7d │
+│ 52% used vs 43% allowed)                                                    │
+│ Class   build 80%, review 10%, quick 10%                                    │
+│ Effort  medium 10%, high 70%, xhigh 20% · score 1.1 → high                  │
+│ Via     decider · system-one · 42 ms                                        │
+└─────────────────────────────────────────────────────────────────────────────┘
+`;
+
+exports[`current report: last-known 1`] = `
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Auto · applied → openai/gpt-6.2-sol · high (anthropic budget hold: last │
+│ known)                                                                  │
+│ Class   build 80%, review 10%, quick 10%                                │
+│ Effort  medium 10%, high 70%, xhigh 20% · score 1.1 → high              │
+│ Via     decider · system-one · 42 ms                                    │
+└─────────────────────────────────────────────────────────────────────────┘
+`;
+
+exports[`current report: primary 1`] = `
+┌────────────────────────────────────────────────────────────┐
+│ Auto · applied → anthropic/claude-opus-5-5 · high          │
+│ Class   build 80%, review 10%, quick 10%                   │
+│ Effort  medium 10%, high 70%, xhigh 20% · score 1.1 → high │
+│ Via     decider · system-one · 42 ms                       │
+└────────────────────────────────────────────────────────────┘
+`;
+
+exports[`current report: unavailable 1`] = `
+┌───────────────────────────────────────────────────────────────────────────┐
+│ Auto · applied → openai/gpt-6.2-sol · high (clamp: xhigh → high) (primary │
+│ unavailable)                                                              │
+│ Class   build 80%, review 10%, quick 10%                                  │
+│ Effort  medium 10%, high 70%, xhigh 20% · score 1.1 → xhigh               │
+│ Via     decider · system-one · 42 ms                                      │
+└───────────────────────────────────────────────────────────────────────────┘
+`;
+
 exports[`terminal cells, wrapping and controls 1`] = `
 ┌──────────────────────┐
 │ Preview ·            │

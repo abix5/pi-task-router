@@ -115,7 +115,7 @@ for(const child of [false,true]) test(`tool and human share the exact advisory d
   ctx.modelRegistry.classify=async(...args)=>{clock+=42;const r=await classify(...args);return {...r,answers:{...r.answers,class:{...r.answers.class,probabilities:{review:1}}}};};
   const {details,content}=await run('audit');assert.equal(reports.length,0);
   await commands.get('route')!.handler('audit',ctx);
-  const data={ok:true,primary:'example/latest/review',substitute:'other/backup',chosenRole:'primary',selectionReason:'primary',effort:'medium',requested:'medium',score:null,effortEvidence:{kind:'choice-only'},classId:'review',why:'review a change',evidence:{kind:'probabilities',byClass:{review:1}},
+  const data={ok:true,effective:'medium',clamp:null,primary:'example/latest/review',substitute:'other/backup',chosenRole:'primary',selectionReason:'primary',effort:'medium',requested:'medium',score:null,effortEvidence:{kind:'choice-only'},classId:'review',why:'review a change',evidence:{kind:'probabilities',byClass:{review:1}},
     candidates:[{classId:'review',model:'example/latest/review',thinking:'medium'}],selectedClassEligible:true,
     target:{model:'example/latest/review',thinking:'medium'},classifier:'example/decider',adapter:'pi-registry',elapsedMs:42,status:'recommended'};
   assert.deepEqual(details,{...data,mode:'advice'});assert.deepEqual(JSON.parse(content[0]!.text),details);

@@ -51,7 +51,7 @@ export type Candidate = Pair & {classId:string};
 type Ineligibility = 'auth'|'ineligible-target'|'unavailable';
 type Recommendation = {selectedClassEligible:true; target:Pair} |
   {selectedClassEligible:false; target:null; unavailableReason:Ineligibility};
-type Selection={primary:string; substitute:string; chosenRole:'primary'|'substitute'|null;
+type Selection={effective:ThinkingLevel|null;clamp:{requested:ThinkingLevel;effective:ThinkingLevel}|null;primary:string; substitute:string; chosenRole:'primary'|'substitute'|null;
   selectionReason:'primary'|'primary-unavailable'|'weekly-budget'|'retained-provider-mode'|'ineligible';
   primaryUnavailableReason?:Ineligibility; budget?:{fresh:boolean; evidence:Budget['evidence']}};
 type Verdict = ({ok:true; why:string; candidates:Candidate[]; requested:ThinkingLevel; score:number|null} & Classification & Recommendation & Selection) |
@@ -140,7 +140,8 @@ export async function decide<M extends Model>(config: RouterConfig, task: string
       const alt=eligibleRows({...config,classes:[row]},registry,effort.requested,'substitute');winner=alt.candidates[0];failure=alt.unavailable.get(row.id);
       if(winner && !candidates.some(c=>c.classId===row.id && c.model===winner!.model))candidates.push(winner);
     }
-    const selection:Selection={primary,substitute,chosenRole:winner?role:null,selectionReason:winner?reason:'ineligible',
+    const effective=winner?.thinking??null;
+    const selection:Selection={primary,substitute,effective,clamp:effective && effective!==effort.requested?{requested:effort.requested,effective}:null,chosenRole:winner?role:null,selectionReason:winner?reason:'ineligible',
       ...(primaryUnavailableReason && {primaryUnavailableReason}),...(budget && {budget:{fresh:budget.fresh,evidence:budget.evidence??budget.record}})};
     const recommendation:Recommendation=winner ? {selectedClassEligible:true,target:{model:winner.model,thinking:winner.thinking}} :
       {selectedClassEligible:false,target:null,unavailableReason:failure!};

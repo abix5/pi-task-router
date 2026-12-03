@@ -31,3 +31,20 @@ test('terminal cells, wrapping and controls',t=>{
   }
   const line=summary(raw);assert.doesNotMatch(line,/[\x00-\x1f\x7f\u202e]/);assert.match(line,/decider.*system-one.*42\s?ms/);
 });
+
+const current={...scored,mode:'auto',status:'applied',classId:'build',primary:'anthropic/claude-opus-5-5',substitute:'openai/gpt-6.2-sol',target:{model:'openai/gpt-6.2-sol',thinking:'high'},chosenRole:'substitute',evidence:{kind:'probabilities',byClass:{review:.1,build:.8,quick:.1}},effort:'high',effortEvidence:{kind:'probabilities',byLevel:{medium:.1,high:.7,xhigh:.2}},requested:'high',score:1.1,selectionReason:'weekly-budget',budget:{fresh:true,evidence:{used:52,allowed:100/7*3,observedAt:100,resetTime:200}}};
+for(const [name,changes,suffix] of [
+ ['crossing',{},'(anthropic over daily budget: 7d 52% used vs 43% allowed)'],
+ ['last-known',{selectionReason:'retained-provider-mode',budget:{...current.budget,fresh:false}},'(anthropic budget hold: last known)'],
+ ['in-band',{selectionReason:'retained-provider-mode'},'(anthropic budget hold)'],
+ ['unavailable',{selectionReason:'primary-unavailable',requested:'xhigh'},'(primary unavailable)'],
+ ['primary',{chosenRole:'primary',target:{model:current.primary,thinking:'high'},selectionReason:'primary'},''],
+ ['failed',{status:'failed',failure:'selection changed'},''],['manual',{status:'picked',picked:pair},'']
+])test(`current report: ${name}`,t=>{
+ const r={...current,...changes};const line=summary(r);const lines=card(r,tui).render(80);
+ assert.ok(lines.every(l=>tui.visibleWidth(l)<=80));assert.doesNotMatch(line,/\n/);const inner=lines.slice(1,-1).map(l=>l.slice(2,-2).trim()).join(' ');
+ for(const text of [inner,line]){if(suffix)assert.ok(text.includes(suffix),text);else assert.doesNotMatch(text,/daily budget|budget hold|primary unavailable/i);assert.match(text,/effort/i);assert.match(text,/1\.1/)}
+ assert.ok(!lines.some(l=>/^[│ ]*(quota|budget)\s*[:=]/i.test(l)));if(name==='unavailable')assert.match(inner,/xhigh → high/);
+ if(name==='crossing')assert.match(inner,/build 80%.*review 10%.*quick 10%/);
+ if(['crossing','last-known','unavailable','primary'].includes(name))t.assert.snapshot(lines.join('\n'),{serializers:[x=>x]});
+});
