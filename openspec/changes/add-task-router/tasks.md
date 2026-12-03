@@ -30,7 +30,7 @@
 
 ## 5. Package-level acceptance
 
-- [ ] 5.1 Ship README install/configure/restart steps and verify them from the packed public module. Verify: `npm pack`; unpack in a temp directory outside the repo, install that directory with the documented `pi install` command into a clean Pi agent dir, copy **the packaged** `examples/task-router.json`, supply only fixture endpoints/env credentials, and start a fresh Pi process (no `-e`, source checkout, or Herdr). Check discovery of tool/command/auto, exercise primary, over-budget and primary-unavailable cases on a fake bridge/worker, exit and restart on stale quota, confirm the prior provider mode and concrete session pin. Check notices, typecheck and full offline suite. Do not promise npm publication unless verified.
+- [x] 5.1 Ship README install/configure/restart steps and verify them from the packed public module. Verify: `npm pack`; unpack in a temp directory outside the repo, install that directory with the documented `pi install` command into a clean Pi agent dir, copy **the packaged** `examples/task-router.json`, supply only fixture endpoints/env credentials, and start a fresh Pi process (no `-e`, source checkout, or Herdr). Check discovery of tool/command/auto, exercise primary, over-budget and primary-unavailable cases on a fake bridge/worker, exit and restart on stale quota, confirm the prior provider mode and concrete session pin. Check notices, typecheck and full offline suite. Do not promise npm publication unless verified.
 
 ## 6. Exclusive selection during auto decisions
 

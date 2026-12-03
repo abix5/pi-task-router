@@ -28,9 +28,9 @@ export default function fakeProvider(pi) {
   globalThis.fetch = globalThis.fixtureFetch;
   if (process.env.NATIVE_CLASSIFIER) pi.registerProvider('typesafe',{baseUrl:'https://classifier.example/v1',apiKey:'offline-fixture'});
   const cost = {input:0,output:0,cacheRead:0,cacheWrite:0};
-  pi.registerProvider('example', {
+  function registerWorker(provider,models){pi.registerProvider(provider, {
     baseUrl:'https://chat.invalid', apiKey:'offline-fixture', api:'offline-chat',
-    models:['parent','build',...(process.env.CASE_TWIN ? ['latest/Review'] : []),...(process.env.MISSING_WORKER?[]:['latest/review'])].map(id => ({id,name:id,reasoning:id==='latest/review'||(id==='build' && !!process.env.REASONING_BUILD),input:['text'],cost,contextWindow:32000,maxTokens:1000})),
+    models:models.map(id => ({id,name:id,reasoning:provider!=='example'||id==='latest/review'||(id==='build' && !!process.env.REASONING_BUILD),input:['text'],cost,contextWindow:32000,maxTokens:1000})),
     streamSimple(model, ctx, opts) {
       record('chat', {model:model.id,provider:model.provider,thinking:opts.reasoning ?? 'off',task:ctx.messages.findLast(m=>m.role==='user')?.content,reportInContext:JSON.stringify(ctx.messages).includes('Evaluate an existing change for defects')});
       const last = ctx.messages.at(-1);
@@ -47,6 +47,9 @@ export default function fakeProvider(pi) {
       return stream;
     },
   });
+  }
+  registerWorker('example',['parent','build',...(process.env.CASE_TWIN ? ['latest/Review'] : []),...(process.env.MISSING_WORKER?[]:['latest/review'])]);
+  if(process.env.PUBLIC_WORKERS){registerWorker('openai',['gpt-6.2-sol']);registerWorker('anthropic',['claude-opus-5-5']);}
   if(!process.env.NO_SPAWNER)pi.registerTool({name:'subagent',label:'Independent spawn',description:'Record arguments',parameters:{type:'object',properties:{task:{type:'string'},model:{type:'string'}}},execute:async(_,args)=>{record('unrelatedSpawn',{args});return {content:[{type:'text',text:'ok'}],details:{}};}});
   if(process.env.TRACE_AUTO){
     pi.on('model_select',(e)=>record('selected',{reason:`${e.model.provider}/${e.model.id}`}));

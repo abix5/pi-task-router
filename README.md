@@ -9,14 +9,42 @@ Use Node.js 24 or newer and Pi with virtual-model support (tested with **Pi 1.7.
 peer range `>=1.7.0 <2`). You need a configured classifier and at least one
 available, authenticated worker in this Pi session. No Herdr or spawn tool is required.
 
-Once the package is published, install it with `pi install npm:pi-task-router`
-and start a new Pi process. To try it from this checkout without installing the
-npm package, use `pi -e .` from the repository root instead.
+Choose **one** install method (the registry release has not been verified):
 
-Save the following example as `~/.pi/agent/task-router.json` (or use your
-`PI_CODING_AGENT_DIR`). Replace the **placeholder** endpoint, classifier ID,
-worker IDs and effort scale with ones your providers actually support. Set
-`TASK_ROUTER_KEY` in your environment; do not put the credential in the file.
+```sh
+# When published to your npm registry:
+pi install npm:pi-task-router
+
+# Or install an npm pack artifact directly, without a registry:
+pi install "npm:pi-task-router@file:/absolute/path/to/pi-task-router-0.1.0.tgz"
+```
+
+For either npm install on Pi 1.7.0, copy the **installed** example into the Pi
+agent directory (back up any existing policy before replacing it):
+
+```sh
+agent="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
+cp "$agent/npm/node_modules/pi-task-router/examples/task-router.json" "$agent/task-router.json"
+```
+
+Alternatively, unpack the tarball into a permanent directory and install **that directory**:
+
+```sh
+agent="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
+mkdir -p "$agent/local/pi-task-router"
+tar -xzf /absolute/path/to/pi-task-router-0.1.0.tgz -C "$agent/local/pi-task-router"
+pi install "$agent/local/pi-task-router/package"
+cp "$agent/local/pi-task-router/package/examples/task-router.json" "$agent/task-router.json"
+```
+
+Edit `task-router.json`: replace the placeholder classifier endpoint/model and bridge
+origin/provider mappings; check the worker IDs and effort levels against your Pi registry.
+Supply `TASK_ROUTER_KEY` and `PI_PROXY_KEY` in the environment, not the file, and
+configure Pi's credentials for the physical workers. If you have no quota bridge, set
+`"quota": {"enabled": false}`. Exit Pi and start a fresh process. `/model` should list
+`pi-task-router/auto`; `/route` previews a decision and `route_task` is available to the model.
+
+For a minimal single-row setup without a bridge, an alternative policy is:
 
 ```json
 {

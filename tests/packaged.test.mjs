@@ -72,3 +72,31 @@ test('auto discloses a configured effort clamp before the physical stream',t=>{
   assert.deepEqual(h.events().filter(e=>['decision','clamp','chat'].includes(e.kind)).map(e=>[e.kind,e.thinking]),
     [['decision',undefined],['clamp',undefined],['chat','high']]);
 });
+
+// Unlike the small registry fixtures above, this consumer installs the six-row
+// policy byte-for-byte, with fake providers at the IDs it actually declares.
+for(const npmInstall of [true,false])test(`public ${npmInstall?'tarball':'directory'} install: discover, route, restart with stale quota and preserve the concrete pin`,async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'router-consumer-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const [pkg]=JSON.parse(execFileSync('npm',['pack','--offline','--ignore-scripts','--json','--pack-destination',dir],{cwd:root,env:{PATH:process.env.PATH,HOME:dir,npm_config_cache:join(dir,'cache')},encoding:'utf8'}));
+  const h=harness(t,{tarball:join(dir,pkg.filename),publicPolicy:true,npmInstall}),auto=['--model','pi-task-router/auto'];
+  const opts=sample=>({extraEnv:{BRIDGE_SAMPLE:sample,PI_PROXY_KEY:'fixture',PUBLIC_WORKERS:'1',NO_SPAWNER:'1',TRACE_AUTO:'1'}});
+  assert.ok(!h.cliArgs([]).args.includes('-e'));
+  assert.deepEqual(readFileSync(join(h.agent,'task-router.json')),readFileSync(join(root,'examples/task-router.json')));
+  const p=rpc(t,h,auto,opts('under'));
+  assert.ok((await p.send('get_available_models')).models.some(m=>m.provider==='pi-task-router'&&m.id==='auto'));
+  assert.ok((await p.send('get_commands')).commands.some(c=>c.name==='route'));
+  await p.prompt('primary');await p.prompt('CALL '+JSON.stringify({name:'route_task',arguments:{task:'tool smoke'}}));
+  const tool=h.events().find(e=>e.kind==='result'&&e.tool==='route_task');assert.ok(tool,JSON.stringify({trace:h.events(),stderr:p.stderr(),end:p.events.findLast(e=>e.type==='agent_end')?.messages?.at(-1)?.errorMessage}));assert.equal(JSON.parse(tool.text).chosenRole,'primary');await p.close();
+  const q=rpc(t,h,auto,opts('over'));await q.prompt('over budget');assert.match(q.stderr(),/openai over daily budget/);
+  const {sessionFile}=await q.send('get_state');await q.close();
+  const restored=rpc(t,h,['--session',sessionFile],opts('stale'));
+  const state=await restored.send('get_state');assert.deepEqual([state.model.provider,state.model.id,state.thinkingLevel],['anthropic','claude-opus-5-5','high']);
+  await restored.prompt('still pinned');await restored.send('set_model',{provider:'pi-task-router',modelId:'auto'});await restored.prompt('stale decision');
+  assert.match(restored.stderr(),/openai budget hold: last known/);await restored.close();
+  const unavail=h.run([...auto,'--models','anthropic/claude-opus-5-5,pi-task-router/auto','-p','unavailable'],opts('under'));assert.match(unavail.stderr,/primary unavailable/);
+  const chats=h.events().filter(e=>e.kind==='chat' && ['primary','over budget','still pinned','stale decision','unavailable'].includes(e.task[0].text));
+  assert.deepEqual(chats.map(e=>[e.task[0].text,e.provider,e.model,e.thinking]),['primary','over budget','still pinned','stale decision','unavailable'].map((s,i)=>[s,i?'anthropic':'openai',i?'claude-opus-5-5':'gpt-6.2-sol','high']));
+  assert.deepEqual(h.events().filter(e=>e.kind==='decision').map(e=>e.task),['primary','tool smoke','over budget','stale decision','unavailable']);
+  assert.deepEqual(h.events().filter(e=>e.kind==='quota').map(e=>e.provider),Array(4).fill('codex'));
+  h.tty('auto-turns',[],opts('stale')); // driver waits for the rendered applied card
+});
