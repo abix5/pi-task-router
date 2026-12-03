@@ -34,13 +34,13 @@ test('no automatic runner-up; a new RPC prompt on auto makes a new decision',asy
 for(const mode of ['pick','timeout-pick','cancel','none'])test(`interactive ${mode}: exactly one final report`,t=>{
   const h=harness(t),stalled=mode==='timeout-pick';
   policy(h,c=>{unavailable(c);if(mode==='none')c.classes[1].target='example/missing';if(stalled)c.classifier.timeoutMs=75;});
-  h.tty(`recovery-${stalled?'pick':mode}`,args,{extraEnv:{TRACE_AUTO:'1',...(stalled?{CLASSIFIER_STALL:'1'}:{})}});
+  h.tty(`recovery-${stalled?'pick':mode}`,args,{extraEnv:{REASONING_BUILD:'1',TRACE_AUTO:'1',...(stalled?{CLASSIFIER_STALL:'1'}:{})}});
   const events=h.events(),picked=mode==='pick'||stalled;
-  assert.deepEqual(events.filter(e=>e.kind==='chat').map(e=>[e.model,e.thinking]),picked?[['build','off']]:[]);
+  assert.deepEqual(events.filter(e=>e.kind==='chat').map(e=>[e.model,e.thinking]),picked?[['build',stalled?'medium':'high']]:[]);
   assert.equal(events.filter(e=>e.kind==='decision').length,1);
   const reports=readFileSync(events.find(e=>e.kind==='start').file,'utf8').trim().split('\n').map(l=>JSON.parse(l)).filter(e=>e.customType==='pi-task-router:report').map(e=>e.data);
   assert.equal(reports.length,1);const [r]=reports;assert.equal(r.status,picked?'picked':'failed');
-  if(picked)assert.deepEqual(r.picked,{classId:'build',model:'example/build',thinking:'off'});
+  if(picked)assert.deepEqual(r.picked,{classId:'build',model:'example/build',thinking:stalled?'medium':'high'});
   if(stalled){assert.equal(r.ok,false);assert.equal(r.reason,'timeout');assert.equal(r.evidence,undefined);}
   else{assert.equal(r.classId,'review');assert.deepEqual(r.evidence.byClass,{review:1,build:0});assert.equal(r.target,null);}
 });
@@ -49,7 +49,7 @@ import {root} from '../fixtures/acceptance/harness.mjs';
 import {until} from '../fixtures/acceptance/rpc.mjs';
 for(const expired of [true,false])test(`an ${expired?'expired':'invalidated'} operator dialog cannot release a late answer`,async t=>{
   const h=harness(t);policy(h,unavailable);
-  const p=rpc(t,h,[...args,'-e',`${root}/fixtures/acceptance/delayed-dialog.mjs`],{adapter:false,extraEnv:expired?{SHORT_DIALOG:'1'}:{}});
+  const p=rpc(t,h,[...args,'-e',`${root}/fixtures/acceptance/delayed-dialog.mjs`],{adapter:false,extraEnv:{REASONING_BUILD:'1',...(expired?{SHORT_DIALOG:'1'}:{})}});
   await p.send('prompt',{message:'old question'});await until(()=>h.events().some(e=>e.kind==='dialog'),'awaiting pick');
   if(!expired){const previous=(await p.send('get_state')).sessionId;await p.send('new_session');assert.notEqual((await p.send('get_state')).sessionId,previous);} else await until(()=>p.events.some(e=>e.type==='agent_end'),'dialog deadline');
   await p.send('prompt',{message:'/fixture-old-answer'});

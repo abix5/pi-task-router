@@ -26,7 +26,7 @@ function setup(child = false, config = policy) {
       }}};
   const previous = process.env.PI_HERDR_AGENTS_SESSION;
   if (child) process.env.PI_HERDR_AGENTS_SESSION = 'child'; else delete process.env.PI_HERDR_AGENTS_SESSION;
-  try { taskRouter({...h.pi, ...surfaces, on(...[event,handler]) {if (event === 'session_shutdown') shutdown = handler;}, registerCommand:(name:string,cmd:RouteCommand) => commands.set(name,cmd)}, async () => { loads++; return config; },async()=>()=>['off'],layout); }
+  try { taskRouter({...h.pi, ...surfaces, on(...[event,handler]) {if (event === 'session_shutdown') shutdown = handler;}, registerCommand:(name:string,cmd:RouteCommand) => commands.set(name,cmd)}, async () => { loads++; return config; },async()=>()=>['medium'],layout); }
   finally { if (previous === undefined) delete process.env.PI_HERDR_AGENTS_SESSION; else process.env.PI_HERDR_AGENTS_SESSION = previous; }
   return {h,commands,tool,reports,ctx,notices,shutdown:() => shutdown(),loads:() => loads};
 }
@@ -100,7 +100,7 @@ test('legacy or invalid thinking reports the offending row before classification
     const {ctx,h}=setup();
     const row={...policy.classes[0],id:'second',thinking:value};
     let cmd!:RouteCommand;
-    taskRouter({on(){},registerEntryRenderer(){},registerTool(){},appendEntry(){},registerCommand:(_,command)=>{cmd=command;}},async()=>parseConfig({...policy,classes:[policy.classes[0],row]}),async()=>()=>['off'],layout);
+    taskRouter({on(){},registerEntryRenderer(){},registerTool(){},appendEntry(){},registerCommand:(_,command)=>{cmd=command;}},async()=>parseConfig({...policy,classes:[policy.classes[0],row]}),async()=>()=>['medium'],layout);
     await assert.rejects(cmd.handler('private task',{...ctx,hasUI:false}),/classes\[1\]\.thinking/);
     assert.deepEqual(h.events,[]);
   }
@@ -115,9 +115,9 @@ for(const child of [false,true]) test(`tool and human share the exact advisory d
   ctx.modelRegistry.classify=async(...args)=>{clock+=42;const r=await classify(...args);return {...r,answers:{...r.answers,class:{...r.answers.class,probabilities:{review:1}}}};};
   const {details,content}=await run('audit');assert.equal(reports.length,0);
   await commands.get('route')!.handler('audit',ctx);
-  const data={ok:true,classId:'review',why:'review a change',evidence:{kind:'probabilities',byClass:{review:1}},
-    candidates:[{classId:'review',model:'example/latest/review',thinking:'off'}],selectedClassEligible:true,
-    target:{model:'example/latest/review',thinking:'off'},classifier:'example/decider',adapter:'pi-registry',elapsedMs:42,status:'recommended'};
+  const data={ok:true,effort:'medium',requested:'medium',score:null,effortEvidence:{kind:'choice-only'},classId:'review',why:'review a change',evidence:{kind:'probabilities',byClass:{review:1}},
+    candidates:[{classId:'review',model:'example/latest/review',thinking:'medium'}],selectedClassEligible:true,
+    target:{model:'example/latest/review',thinking:'medium'},classifier:'example/decider',adapter:'pi-registry',elapsedMs:42,status:'recommended'};
   assert.deepEqual(details,{...data,mode:'advice'});assert.deepEqual(JSON.parse(content[0]!.text),details);
   assert.deepEqual(reports,[{...data,mode:'preview'}]);assert.deepEqual(h.events.map(e=>e.kind),['decision','decision']);
 });

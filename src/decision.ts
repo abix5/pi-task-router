@@ -48,19 +48,36 @@ export type Candidate = Pair & {classId:string};
 type Ineligibility = 'auth'|'ineligible-target'|'unavailable';
 type Recommendation = {selectedClassEligible:true; target:Pair} |
   {selectedClassEligible:false; target:null; unavailableReason:Ineligibility};
-type Verdict = ({ok:true; why:string; candidates:Candidate[]} & Classification & Recommendation) |
+type Verdict = ({ok:true; why:string; candidates:Candidate[]; requested:ThinkingLevel; score:number|null} & Classification & Recommendation) |
   {ok:false; reason:AdapterReason};
 export type Decision = Verdict & {adapter:ClassifierConfig['protocol']; classifier:string; elapsedMs:number|null};
 
+export function requestedEffort(scale:RouterConfig['effort'], choice:string, evidence:EffortEvidence) {
+  const chosen=scale.levels.find(l=>l===choice);
+  if(!chosen) throw new ClassifierFailure('invalid-result');
+  if(evidence.kind==='choice-only') return {requested:chosen,score:null};
+  const score=scale.levels.reduce((sum,l,i)=>sum+i*evidence.byLevel[l]!,0);
+  return {score,requested:scale.levels[scale.thresholds.filter(cut=>score>=cut).length]!};
+}
+function nearest(levels:ThinkingLevel[], requested:ThinkingLevel, supported:readonly string[]) {
+  const index=levels.indexOf(requested);
+  if(index<0)return undefined;
+  let best:ThinkingLevel|undefined, distance=Infinity;
+  for(const [i,level] of levels.entries()) if(supported.includes(level) && Math.abs(i-index)<=distance){
+    best=level;distance=Math.abs(i-index);
+  }
+  return best;
+}
+
 // Snapshot the invoking registry's available set once. Keep config order and
 // class associations, including when multiple rows name the same model.
-export function eligibleRows<M extends Model>(config:RouterConfig, registry:ChatRegistry<M>, requested?:ThinkingLevel) {
+export function eligibleRows<M extends Model>(config:RouterConfig, registry:ChatRegistry<M>, requested:ThinkingLevel, role:'target'|'substitute'='target') {
   const candidates:Candidate[]=[], unavailable=new Map<string,Ineligibility>();
   let available:readonly M[];
   try { available=registry.getAvailable(); }
   catch { for(const row of config.classes) unavailable.set(row.id,'unavailable'); return {candidates,unavailable}; }
   for(const row of config.classes) {
-    const target=config.aliases && Object.hasOwn(config.aliases,row.target) ? config.aliases[row.target]! : row.target;
+    const target=config.aliases && Object.hasOwn(config.aliases,row[role]) ? config.aliases[row[role]]! : row[role];
     const slash=target.indexOf('/'), provider=target.slice(0,slash), id=target.slice(slash+1);
     try {
       const model=registry.find(provider,id);
@@ -68,9 +85,13 @@ export function eligibleRows<M extends Model>(config:RouterConfig, registry:Chat
         unavailable.set(row.id,'ineligible-target');
       } else if (!registry.hasConfiguredAuth(model)) {
         unavailable.set(row.id,'auth');
-      } else if (!available.some(m=>m.provider===provider && m.id===id) || !requested || !registry.supportedLevels(model).includes(requested)) {
+      } else if (!available.some(m=>m.provider===provider && m.id===id)) {
         unavailable.set(row.id,'ineligible-target');
-      } else candidates.push({classId:row.id,model:target,thinking:requested});
+      } else {
+        const thinking=nearest(config.effort.levels,requested,registry.supportedLevels(model));
+        if(thinking) candidates.push({classId:row.id,model:target,thinking});
+        else unavailable.set(row.id,'ineligible-target');
+      }
     } catch { unavailable.set(row.id,'unavailable'); }
   }
   return {candidates,unavailable};
@@ -93,11 +114,12 @@ export async function decide<M extends Model>(config: RouterConfig, task: string
     if (Date.now() >= deadlineMs) return {...metrics,ok:false,reason:'timeout'};
     const row=config.classes.find(c=>c.id===answer.classId);
     if (!row) return {...metrics,ok:false,reason:'invalid-result'};
-    const {candidates,unavailable}=eligibleRows(config,registry);
+    const effort=requestedEffort(config.effort,answer.effort,answer.effortEvidence);
+    const {candidates,unavailable}=eligibleRows(config,registry,effort.requested);
     const winner=candidates.find(c=>c.classId===row.id);
     const recommendation:Recommendation=winner ? {selectedClassEligible:true,target:{model:winner.model,thinking:winner.thinking}} :
       {selectedClassEligible:false,target:null,unavailableReason:unavailable.get(row.id)!};
-    return {...metrics,ok:true,classId:row.id,evidence:answer.evidence,effort:answer.effort,effortEvidence:answer.effortEvidence,why:row.description,candidates,...recommendation};
+    return {...metrics,...effort,ok:true,classId:row.id,evidence:answer.evidence,effort:answer.effort,effortEvidence:answer.effortEvidence,why:row.description,candidates,...recommendation};
   } catch (error) {
     const reason = error instanceof ClassifierFailure && adapterReasons.includes(error.reason) ? error.reason : 'unavailable';
     return {...identity,ok:false,elapsedMs:elapsed(),reason:signal.aborted ? 'aborted' : Date.now() >= deadlineMs ? 'timeout' : reason};

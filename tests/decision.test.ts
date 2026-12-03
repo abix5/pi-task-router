@@ -55,7 +55,7 @@ test('direct exact target survives unchanged, without display-name or alias gues
   const registry = fakeRegistry([model('build')]);
   const r = await decide(c,'go',h.at('p','c').classifier,registry,new AbortController().signal);
   assert.ok(r.ok);
-  assert.deepEqual(r.target,{model:'example/build',thinking:'off'});
+  assert.deepEqual(r.target,{model:'example/build',thinking:'medium'});
   assert.deepEqual(registry.lookups,[['example','latest/review'],['example','build']]);
 });
 
@@ -105,7 +105,7 @@ test('only recognized adapter failure reasons can become diagnostics', async () 
 test('exact ID is eligible despite differently cased catalog twin', async () => {
   const r=await decide(policy(),'go',offlineHarness().at('p','c').classifier,
     fakeRegistry([model('Build'),model('build')]),new AbortController().signal);
-  assert.ok(r.ok);assert.deepEqual(r.target,{model:'example/build',thinking:'off'});
+  assert.ok(r.ok);assert.deepEqual(r.target,{model:'example/build',thinking:'medium'});
 });
 
 test('same scores and winner, locally distinct policy-ordered exact model/level candidates', async () => {
@@ -117,9 +117,9 @@ test('same scores and winner, locally distinct policy-ordered exact model/level 
   const classify=async()=>({classId:'review',effort:'high',effortEvidence:{kind:'choice-only' as const},evidence:{kind:'probabilities' as const,byClass}});
   const all=[model('latest/review',{levels:['low','high']}),model('build')];
   for(const [models,expected] of [
-    [all,[{classId:'review',model:'example/latest/review',thinking:'high'},{classId:'build',model:'example/build',thinking:'off'},
-       {classId:'quick',model:'example/latest/review',thinking:'low'}]],
-    [[model('build')],[{classId:'build',model:'example/build',thinking:'off'}]],
+    [all,[{classId:'review',model:'example/latest/review',thinking:'high'},{classId:'build',model:'example/build',thinking:'medium'},
+       {classId:'quick',model:'example/latest/review',thinking:'high'}]],
+    [[model('build')],[{classId:'build',model:'example/build',thinking:'medium'}]],
     [[],[]],
   ] as const) {
     const r=await decide(c,'same task',classify,fakeRegistry([...models]),new AbortController().signal);

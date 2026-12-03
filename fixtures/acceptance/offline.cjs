@@ -17,5 +17,9 @@ globalThis.fetch = globalThis.fixtureFetch = async (url, opts) => {
   if (process.env.NATIVE_CLASSIFIER==='500' && !globalThis.firstAttempt) {
     globalThis.firstAttempt=true; return Response.json({error:'offline 500'},{status:500});
   }
-  return Response.json({answers:{effort:{type:'choice',choice:'high'},class:{type:'choice', choice:'review',probabilities:{review:1,build:0},confidence:1}}});
+  return Response.json({answers:{effort:{type:'choice',choice:process.env.EFFORT_CHOICE || 'high'},class:{type:'choice', choice:'review',probabilities:{review:1,build:0},confidence:1}}});
 };
+if(process.env.TRACE_CLAMP){
+  const write=process.stderr.write.bind(process.stderr);
+  process.stderr.write=(chunk,...args)=>{if(String(chunk).includes('clamp: max → high')) record('clamp');return write(chunk,...args);};
+}

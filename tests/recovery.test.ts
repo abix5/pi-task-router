@@ -41,7 +41,7 @@ test('explicit retry uses original assignment and one config snapshot; exhaustio
 test('a deliberate retry can succeed; no confirmation after a valid answer', async () => {
   let calls=0, asks=0;
   const r = await routeTask(async () => policy(), 'review',registry(async () => ++calls === 1 ? {} : answer),live(),async () => {asks++;return 'Retry';});
-  assert.ok(r.ok); assert.deepEqual(r.target,{model:'example/review',thinking:'off'}); assert.equal(asks,1); assert.equal(calls,2);
+  assert.ok(r.ok); assert.deepEqual(r.target,{model:'example/review',thinking:'medium'}); assert.equal(asks,1); assert.equal(calls,2);
 });
 test('unreadable policy cannot send text; with UI it explains and asks cancel only', async () => {
   let calls = 0; const prompts:{message:string;options:string[]}[] = [];

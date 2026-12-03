@@ -31,14 +31,16 @@ test('print-mode failed preview emits a reason on stderr, no stdout or work, and
   assert.equal(h.events().some(e=>['decision','chat','host','pane','launch'].includes(e.kind)),false);
 });
 
-test('Pi exposes exact supported levels: high is eligible, unsupported max is not clamped',t=>{
+test('Pi exposes exact supported levels: configured clamp is visible before a worker; no eligible level fails closed',t=>{
   const h=harness(t),file=join(h.agent,'task-router.json');
   const c=JSON.parse(readFileSync(file,'utf8'));
-  const preview=()=>h.run(['-p','/route review the same task']).stderr;
+  const preview=(choice='high')=>h.run(['-p','/route review the same task'],{extraEnv:{EFFORT_CHOICE:choice}}).stderr;
   assert.match(preview(),/review → example\/latest\/review · high/);
-  c.classes[0].thinking='max';writeFileSync(file,JSON.stringify(c));
-  assert.match(preview(),/review → unavailable \(ineligible-target\)/);
-  assert.deepEqual(h.events().filter(e=>['decision','setter','chat'].includes(e.kind)).map(e=>e.kind),['decision','decision']);
+  c.effort={levels:['high','max'],thresholds:[0.5]};writeFileSync(file,JSON.stringify(c));
+  assert.match(preview('max'),/clamp: max → high/);
+  c.effort={levels:['max'],thresholds:[]};writeFileSync(file,JSON.stringify(c));
+  assert.match(preview('max'),/review → unavailable \(ineligible-target\)/);
+  assert.deepEqual(h.events().filter(e=>['decision','setter','chat'].includes(e.kind)).map(e=>e.kind),['decision','decision','decision']);
 });
 
 import {rpc} from '../fixtures/acceptance/rpc.mjs';
@@ -60,4 +62,13 @@ test('packed extension: both MIT notices, real tool and command, standalone and 
   await p.prompt('CALL '+JSON.stringify({name:'route_task',arguments:{task:'tool smoke'}}));
   const r=h.events().find(e=>e.kind==='result'&&e.tool==='route_task');assert.equal(JSON.parse(r.text).target.model,'example/latest/review');
   assert.deepEqual(p.invalidStdout,[]);assert.ok(!h.events().some(e=>e.kind==='unrelatedSpawn'));
+});
+
+test('auto discloses a configured effort clamp before the physical stream',t=>{
+  const h=harness(t),file=join(h.agent,'task-router.json'),c=JSON.parse(readFileSync(file));
+  c.effort={levels:['high','max'],thresholds:[0.5]};writeFileSync(file,JSON.stringify(c));
+  const p=h.run(['--model','pi-task-router/auto','-p','review'],{extraEnv:{EFFORT_CHOICE:'max',TRACE_CLAMP:'1'}});
+  assert.match(p.stderr,/Auto · applied:.*clamp: max → high/);
+  assert.deepEqual(h.events().filter(e=>['decision','clamp','chat'].includes(e.kind)).map(e=>[e.kind,e.thinking]),
+    [['decision',undefined],['clamp',undefined],['chat','high']]);
 });

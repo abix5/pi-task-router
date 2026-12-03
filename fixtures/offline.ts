@@ -22,7 +22,7 @@ export function fakeRegistry(models: FakeModel[]) {
     },
     getAll() { return models.filter(m => m.type !== 'classifier'); },
     getAvailable() { return models.filter(m => m.type !== 'classifier' && m.available !== false && m.authenticated); },
-    supportedLevels(model: FakeModel) { return model.levels ?? ['off']; },
+    supportedLevels(model: FakeModel) { return model.levels ?? ['medium']; },
     hasConfiguredAuth(model: FakeModel) { return model.authenticated; },
   };
 }

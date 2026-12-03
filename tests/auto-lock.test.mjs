@@ -50,9 +50,9 @@ test('a model setter that entered auth before the decision cannot write through 
 
 test('lock stays active while the recovery dialog waits; its explicit pick can still commit',async t=>{
   const h=harness(t),file=join(h.agent,'task-router.json'),c=JSON.parse(readFileSync(file));c.classes[0].target='example/missing';writeFileSync(file,JSON.stringify(c));
-  const p=rpc(t,h,['-e',`${root}/fixtures/acceptance/delayed-dialog.mjs`,...auto],{adapter:false});const run=p.prompt('needs recovery');
+  const p=rpc(t,h,['-e',`${root}/fixtures/acceptance/delayed-dialog.mjs`,...auto],{adapter:false,extraEnv:{REASONING_BUILD:'1'}});const run=p.prompt('needs recovery');
   await until(()=>h.events().some(e=>e.kind==='dialog'),'recovery waiting');
   await assert.rejects(p.send('set_model',{provider:'example',modelId:'parent'}),notice);
   await p.send('prompt',{message:'/fixture-old-answer'});await run;
-  assert.deepEqual(await pair(p),['build','off']);assert.deepEqual(h.events().filter(e=>e.kind==='chat').map(e=>e.model),['build']);
+  assert.deepEqual(await pair(p),['build','high']);assert.deepEqual(h.events().filter(e=>e.kind==='chat').map(e=>e.model),['build']);
 });

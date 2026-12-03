@@ -15,7 +15,7 @@ npm package, use `pi -e .` from the repository root instead.
 
 Save the following example as `~/.pi/agent/task-router.json` (or use your
 `PI_CODING_AGENT_DIR`). Replace the **placeholder** endpoint, classifier ID,
-worker ID, and thinking level with ones your providers actually support. Set
+worker IDs and effort scale with ones your providers actually support. Set
 `TASK_ROUTER_KEY` in your environment; do not put the credential in the file.
 
 ```json
@@ -149,6 +149,7 @@ ordinary Pi startup does not need a config.
 - Migrate to `version: 2`: replace every row's fixed `thinking` with an explicit `substitute` and add a shared `effort` scale. Old quota thresholds and plaintext API keys are rejected, not translated.
 - `classes` is nonempty. Each unique `id` has a nonblank `description`, `target` and `substitute`. Both routes must match exact registrations in **your** installation (provider, then everything after the first slash), or one-hop names in `aliases` mapping to exact IDs.
 - `effort.levels` lists unique Pi levels in increasing order; the first is the floor. Set one fewer strictly increasing numeric `thresholds`, each greater than zero and at most the last ordinal index. The example uses medium/high/xhigh.
+  With probabilities, multiply each level's zero-based index by its probability and sum. Count thresholds at or below the unrounded score: 0.5 selects high, 1.5 selects xhigh on the example scale. With choice only, use the effort label and report a null score. Both roles get the same request. The nearest supported **configured** level wins (ties go higher); if none is supported the route is ineligible. A clamp is shown as requested → effective before dispatch; an unexpected host clamp fails the handoff.
 - `classifier`: all protocols require integer `timeoutMs` (1–120000) and
   `maxTaskChars` (1–65536). Choose **one** protocol and its own fields:
 
@@ -163,7 +164,7 @@ ordinary Pi startup does not need a config.
   queries and fragments are not accepted. `apiKeyEnv` refers to an environment
   variable by name; never put key material in the file. Only configure a
   classifier you trust: the task text itself may contain sensitive information,
-  even for a preview. The router only sends bounded input text and class criteria, never images, history or target mappings. It does not open paths or expand templates. Pi may already have folded CLI file arguments or stdin into the text **before** the router sees it; that text is not redacted.
+  even for a preview. The router only sends bounded input text and class/effort criteria, never images, history or target mappings. It does not open paths or expand templates. Pi may already have folded CLI file arguments or stdin into the text **before** the router sees it; that text is not redacted.
 - `onFailure`: `interactive: "ask"`, `unattended: "block"`, integer
   `maxUserRetries` (0–3). No automatic retry or fallback model.
 - `quota`: omit or set `{"enabled": false}` to disable. The example declares a CLIProxyAPI pi-bridge source; replace its origin, key environment reference and registry-provider → upstream-provider mappings with your own installation’s values. Weekly settings are `dailyBudgetPercent` (default 100/7) and `hysteresisPoints` (default 3).

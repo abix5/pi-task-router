@@ -13,7 +13,13 @@ export function autoResolver(readPolicy:()=>Promise<RouterConfig>,levels:()=>Pro
     const registry=scopedRegistry(ctx,await whileLive(signal,levels));
     let policy:RouterConfig|undefined;
     const result=await routeTask(async()=>policy=await readPolicy(),text,registry,signal);
-    const candidates=()=>policy ? eligibleRows(policy,registry).candidates : [];
+    const candidates=()=>{
+      if(!policy)return [];
+      if(result.ok)return eligibleRows(policy,registry,result.requested).candidates;
+      // Without effort evidence only offer explicit supported pairs, never infer a level.
+      const p=policy;
+      return p.effort.levels.flatMap(level=>eligibleRows(p,registry,level).candidates.filter(c=>c.thinking===level));
+    };
     let choices:Candidate[]|undefined, picked:Candidate|undefined;
     try {
       checkLive();
