@@ -22,7 +22,7 @@ System One and Pi registry SHALL submit two named choice questions (`class`, `ef
 
 #### Scenario: Only one question is answered
 - **WHEN** a legacy classifier returns `class` but omits `effort`
-- **THEN** the decision fails with an incomplete-answer reason; no implicit fixed level or resend is permitted.
+- **THEN** the decision fails with an incomplete-answer reason when the adapter receives the partial answers, or `unavailable` if the host has already converted the malformed reply to an undifferentiated error; no implicit fixed level or resend is permitted.
 
 ### Requirement: Effort score, floor and visible clamp
 

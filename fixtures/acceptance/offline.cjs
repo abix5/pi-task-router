@@ -27,6 +27,8 @@ globalThis.fetch = globalThis.fixtureFetch = async (url, opts) => {
   if (process.env.NATIVE_CLASSIFIER==='500' && !globalThis.firstAttempt) {
     globalThis.firstAttempt=true; return Response.json({error:'offline 500'},{status:500});
   }
+  if(process.env.NATIVE_CLASSIFIER==='missing-effort')return Response.json({answers:{class:{type:'choice',choice:'review',probabilities:{review:1,build:0},confidence:1}}});
+  if(process.env.NATIVE_CLASSIFIER==='choice-only')return Response.json({answers:{class:{type:'choice',choice:'review'},effort:{type:'choice',choice:'high'}}});
   return Response.json({answers:{effort:{type:'choice',choice:process.env.EFFORT_CHOICE || 'high'},class:{type:'choice', choice:'review',probabilities:process.env.PUBLIC_WORKERS?{review:1,build:0,quick:0,scoped:0,diagnose:0,architect:0}:{review:1,build:0},confidence:1}}});
 };
 if(process.env.TRACE_CLAMP){

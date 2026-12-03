@@ -234,6 +234,8 @@ One POST to the **full** `endpoint` carries one bounded task and two questions. 
 ```
 
 This mixed response is valid in `choice-only` mode. `strict-pi` requires probabilities and finite confidence on **each** answer. On either axis, a provided map must contain exactly the configured labels, every value finite in [0,1], with sum within 0.001 of 1. Maps are never normalized. Missing probabilities in permissive mode mean choice only; a missing answer is a failure, not an invitation to retry. The native registry gets the same two questions in one call. Its System One provider appends `systemone` to its **base URL** (`https://classifier.example/v1`), unlike the direct adapter.
+Pi 1.7.0’s native System One transport requires probabilities and confidence for both questions. It rejects a missing answer or a choice-only wire reply before the router sees the answers, so the registry adapter reports `unavailable`, not a guessed `incomplete-answer`. Use the direct `system-one` adapter in `choice-only` mode for a permissive wire endpoint. A custom registry provider can still supply valid typed choice-only results. System One reads the two requested answer IDs and ignores unrelated question IDs; extra probability-map labels are invalid.
+
 A CLIProxyAPI deployment with a System One plugin and path rewrite is one
 possible endpoint. The adapter sends System One data, not Chat Completions data,
 regardless of the proxy's internal path. No proxy is required or preconfigured.
