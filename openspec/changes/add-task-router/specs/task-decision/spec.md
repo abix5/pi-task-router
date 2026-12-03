@@ -44,6 +44,10 @@ A replaceable quota source SHALL supply fresh attributable weekly data or report
 - **WHEN** three days have elapsed with defaults and the primary provider has used 52% of its weekly quota
 - **THEN** the router compares 52% to approximately 42.86% allowed, enters substitute mode and can display 52% vs 43%; a later reading within the band does not send it back to primary.
 
+#### Scenario: Serving accounts with overlapping weeks
+- **WHEN** another session supplies a fresh attributable reading for the same primary provider but a different, overlapping seven-day window
+- **THEN** the router applies both thresholds to that account’s own usage and elapsed allowance, retaining the shared provider mode inside the band. Overlap alone is neither stale evidence nor confirmation of a new week.
+
 #### Scenario: Strict edges and reset
 - **WHEN** an exact-fixture daily budget of 14% has accrued for 3 days with a 3-point band
 - **THEN** 45% and 39% used both retain the existing mode, more than 45% enters substitute mode, and less than 39% enters primary mode. A fresh new window releases the old week's hold unless its own data already breaches the upper edge.

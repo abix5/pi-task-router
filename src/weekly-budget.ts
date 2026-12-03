@@ -12,8 +12,10 @@ export function weeklyBudget(w:Weekly|null, previous:ModeRecord|null, now:number
   const unknown:Budget={mode,reason:mode==='substitute'?'retained-provider-mode':'primary',fresh:false,record:previous,evidence:null};
   if(!w || !Object.values(w).every(Number.isFinite) || !(w.remainingFraction>=0 && w.remainingFraction<=1 &&
     w.resetTime-7*DAY<=w.observedAt && w.observedAt<=now && now<w.expiresAt && now<w.resetTime))return unknown;
-  const start=w.resetTime-7*DAY, newWindow=previous?.resetTime!==w.resetTime;
-  if(previous && (w.observedAt<previous.observedAt || (newWindow && start<previous.resetTime)))return unknown;
+  if(previous && w.observedAt<previous.observedAt)return unknown;
+  // Another serving account may have a different reset in the same week.
+  // Evaluate its usage, but only a non-overlapping week releases the prior hold.
+  const start=w.resetTime-7*DAY, newWindow=!previous || start>=previous.resetTime;
   const allowed=policy.dailyBudgetPercent*((now-start)/DAY), used=100*(1-w.remainingFraction);
   // Compare in the source's remaining-fraction units: subtracting e.g. 0.55
   // from 1 first can move an exact decimal edge by one floating point step.
