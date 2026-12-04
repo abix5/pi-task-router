@@ -1,3 +1,4 @@
+import {requestKey} from './credential.ts';
 import {createHash} from 'node:crypto';
 import type {RouterConfig} from './config.ts';
 import {whileLive} from './decision.ts';
@@ -44,8 +45,9 @@ export function bridgeSource(quota:RouterConfig['quota'], deps:{fetch?:typeof fe
   return async ({provider,model,session},signal)=>{
     signal.throwIfAborted();
     if(!quota || !('source' in quota) || !session) return null;
-    const s=quota.source, key=(deps.env??process.env)[s.apiKeyEnv];
-    if(!Object.hasOwn(s.providers,provider) || !key)return null;
+    const s=quota.source;
+    if(!Object.hasOwn(s.providers,provider))return null;
+    const key=requestKey(s,deps.env??process.env);if(!key)return null;
     const upstream=s.providers[provider]!;
     const url=new URL('/v0/resource/plugins/pi-bridge/usage',s.origin);
     // The host namespace is not necessarily the bridge provider. Without an owner

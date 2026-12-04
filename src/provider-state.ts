@@ -47,7 +47,7 @@ export async function providerBudget(dir:string,policy:Policy,provider:string,sn
   if(!isAbsolute(dir))throw fail();
   const path=join(dir,'task-router-account-state.json'), lock=path+'.lock', deadline=performance.now()+500;
   // Origin/key reference (never their plaintext) and this provider's policy own the generation.
-  const generation=createHash('sha256').update(JSON.stringify([policy.source.type,policy.source.origin,policy.source.apiKeyEnv,policy.source.providers[provider],policy.dailyBudgetPercent,policy.hysteresisPoints])).digest('hex');
+  const generation=createHash('sha256').update(JSON.stringify([policy.source.type,policy.source.origin,policy.source.apiKeyEnv??policy.source.apiKeyFile,policy.source.providers[provider],policy.dailyBudgetPercent,policy.hysteresisPoints])).digest('hex');
   try {
     for(;;){check();if(performance.now()>=deadline)throw fail();try{mkdirSync(lock,{mode:0o700});break;}catch(e){if(code(e)!=='EEXIST')throw e;}await delay(10,undefined,{signal});}
     try {

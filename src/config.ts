@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
 
+import type {KeyReference} from './credential.ts';
+
 type Limits = { timeoutMs: number; maxTaskChars: number };
-type Remote = { endpoint: string; model: string; apiKeyEnv?: string };
+type Remote = KeyReference & { endpoint: string; model: string };
 export type ClassifierConfig = Limits & (
   | { protocol: 'pi-registry'; ref: string }
   | (Remote & { protocol: 'system-one'; response: 'strict-pi' | 'choice-only' })
@@ -18,8 +20,8 @@ export interface RouterConfig {
   aliases?: Record<string, string>;
   onFailure: { interactive: 'ask'; unattended: 'block'; maxUserRetries: number };
   effort: {levels:ThinkingLevel[]; thresholds:number[]};
-  quota?: { enabled:false } | {dailyBudgetPercent:number; hysteresisPoints:number; source:{
-    type:'cliproxyapi-pi-bridge'; origin:string; apiKeyEnv:string; providers:Record<string,string>; sessionPrefixes?:Record<string,string>; timeoutMs:number
+  quota?: { enabled:false } | {dailyBudgetPercent:number; hysteresisPoints:number; source:KeyReference & {
+    type:'cliproxyapi-pi-bridge'; origin:string; providers:Record<string,string>; sessionPrefixes?:Record<string,string>; timeoutMs:number
   }};
 }
 
@@ -53,9 +55,19 @@ function endpoint(v: unknown): string {
   if (url.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) invalid('endpoint');
   return v;
 }
+function keyReference(v:Record<string,unknown>):KeyReference {
+  if ((v.apiKeyEnv===undefined)===(v.apiKeyFile===undefined)) invalid('expected exactly one of apiKeyEnv or apiKeyFile');
+  if(v.apiKeyFile!==undefined){
+    const path=text(v.apiKeyFile,'apiKeyFile');
+    if(path.includes('\0') || !(isAbsolute(path) || path.startsWith('~/')))invalid('apiKeyFile');
+    return {apiKeyFile:path};
+  }
+  if(typeof v.apiKeyEnv!=='string' || !/^[A-Za-z_][A-Za-z0-9_]*$/u.test(v.apiKeyEnv))invalid('apiKeyEnv');
+  return {apiKeyEnv:v.apiKeyEnv};
+}
 function classifier(v: unknown): ClassifierConfig {
   const common = ['protocol', 'timeoutMs', 'maxTaskChars'];
-  const remote = ['model', 'endpoint', 'apiKeyEnv'];
+  const remote = ['model', 'endpoint', 'apiKeyEnv', 'apiKeyFile'];
   const c = object(v, [...common, ...remote, 'ref', 'output', 'response'], 'classifier fields');
   const timeoutMs = integer(c.timeoutMs, 1, 120000, 'timeoutMs');
   const maxTaskChars = integer(c.maxTaskChars, 1, 65536, 'maxTaskChars');
@@ -65,8 +77,7 @@ function classifier(v: unknown): ClassifierConfig {
   }
   object(c, [...common, ...remote, c.protocol === 'system-one' ? 'response' : 'output'], 'remote classifier fields');
   const base = {timeoutMs, maxTaskChars, endpoint:endpoint(c.endpoint), model:text(c.model, 'model')};
-  if (c.apiKeyEnv !== undefined && (typeof c.apiKeyEnv !== 'string' || !/^[A-Za-z_][A-Za-z0-9_]*$/u.test(c.apiKeyEnv))) invalid('apiKeyEnv');
-  const credential = c.apiKeyEnv === undefined ? {} : {apiKeyEnv: c.apiKeyEnv};
+  const credential=keyReference(c);
   if (c.protocol === 'system-one' && (c.response === 'strict-pi' || c.response === 'choice-only')) {
     return {...base, ...credential, protocol:c.protocol, response:c.response};
   }
@@ -95,10 +106,10 @@ function quotaConfig(value:unknown): NonNullable<RouterConfig['quota']> {
   const q=object(value,['source','dailyBudgetPercent','hysteresisPoints','enabled'],'quota (use dailyBudgetPercent and hysteresisPoints)');
   if(q.enabled===false){object(q,['enabled'],'disabled quota fields');return {enabled:false};}
   object(q,['source','dailyBudgetPercent','hysteresisPoints'],'quota fields');
-  const s=object(q.source,['type','origin','apiKeyEnv','providers','sessionPrefixes','timeoutMs'],'quota.source fields');
+  const s=object(q.source,['type','origin','apiKeyEnv','apiKeyFile','providers','sessionPrefixes','timeoutMs'],'quota.source fields');
   const origin=endpoint(s.origin);
   if(!/^https?:\/\/[^/]+\/?$/u.test(origin)) invalid('quota.source.origin');
-  if(s.type!=='cliproxyapi-pi-bridge' || typeof s.apiKeyEnv!=='string' || !/^[A-Za-z_][A-Za-z0-9_]*$/u.test(s.apiKeyEnv)) invalid('quota.source');
+  if(s.type!=='cliproxyapi-pi-bridge') invalid('quota.source');
   if(!s.providers || typeof s.providers!=='object' || Array.isArray(s.providers) || !Object.keys(s.providers).length) invalid('quota.source.providers');
   const providers=Object.fromEntries(Object.entries(s.providers).map(([k,v])=>[label(k,'provider'),label(v,'proxy provider')]));
   let sessionPrefixes:Record<string,string>|undefined;
@@ -114,7 +125,7 @@ function quotaConfig(value:unknown): NonNullable<RouterConfig['quota']> {
   const band=q.hysteresisPoints===undefined ? 3 : q.hysteresisPoints;
   if(typeof daily!=='number' || !(daily>0 && daily<=100)) invalid('quota.dailyBudgetPercent');
   if(typeof band!=='number' || !(band>=0 && band<100)) invalid('quota.hysteresisPoints');
-  return {source:{type:s.type,origin,apiKeyEnv:s.apiKeyEnv,providers,...(sessionPrefixes && {sessionPrefixes}),timeoutMs:integer(s.timeoutMs,1,120000,'quota.source.timeoutMs')},dailyBudgetPercent:daily,hysteresisPoints:band};
+  return {source:{type:s.type,origin,...keyReference(s),providers,...(sessionPrefixes && {sessionPrefixes}),timeoutMs:integer(s.timeoutMs,1,120000,'quota.source.timeoutMs')},dailyBudgetPercent:daily,hysteresisPoints:band};
 }
 
 export function parseConfig(value: unknown): RouterConfig {
