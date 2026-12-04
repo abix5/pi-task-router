@@ -95,3 +95,10 @@ From the start of an auto decision through its successful commit or completed ro
 #### Scenario: Overall decision deadline expires
 - **WHEN** an auto decision has not completed within its 60-second overall deadline, including time spent waiting for credentials or a selection observer
 - **THEN** the run SHALL end in a non-retryable error, restore the pre-route pair and release the lock without waiting for the outstanding operation; late completion of the router’s own work SHALL NOT dispatch or mutate the restored or subsequently chosen pair. A delayed timer does not extend the deadline: elapsed monotonic time governs model and level writes, success reporting and release of the worker pair.
+
+### Requirement: Spawner-compatible auto selection
+Auto SHALL advertise all Pi thinking levels and ignore the selected virtual level when choosing the concrete request's model and effort. Its report SHALL identify the ignored incoming level separately from the router's effort decision.
+
+#### Scenario: Child starts with a scoped worker and high thinking
+- **WHEN** a scoped child launches auto with `high` and submits a task file for which the router selects `medium`
+- **THEN** it classifies once, sends the task only to the scoped physical worker at `medium`, and reports `requested high ignored`.
