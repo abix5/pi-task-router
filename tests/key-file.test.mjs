@@ -1,13 +1,14 @@
+import {bridgeExample} from '../fixtures/bridge-example.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {chmodSync,mkdtempSync,readFileSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
+import {chmodSync,mkdtempSync,rmSync,symlinkSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {parseConfig} from '../src/config.ts';
 import {post} from '../src/adapters/http.ts';
 import {bridgeSource} from '../src/quota-source.ts';
 
-const policy=()=>JSON.parse(readFileSync(new URL('../examples/task-router.json',import.meta.url)));
+const policy=()=>bridgeExample();
 for(const target of ['classifier','quota'])test(`${target} requires one valid key reference`,()=>{
  const p=policy(),ref=target==='classifier'?p.classifier:p.quota.source;
  ref.apiKeyFile='~/child.key';assert.throws(()=>parseConfig(p));

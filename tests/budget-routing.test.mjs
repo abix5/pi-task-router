@@ -1,14 +1,14 @@
+import {bridgeExample} from '../fixtures/bridge-example.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
-import {readFileSync} from 'node:fs';
 import {parseConfig} from '../src/config.ts';
 import {decide} from '../src/decision.ts';
 import {budgetReader} from '../src/budget-reader.ts';
 import {fakeRegistry} from '../fixtures/offline.ts';
-const config=parseConfig(JSON.parse(readFileSync(new URL('../examples/task-router.json',import.meta.url))));
+const config=parseConfig(bridgeExample());
 const day=86400000,t=Date.UTC(2026,1,4),obs=r=>({observedAt:t,expiresAt:t+1000,resetTime:t+4*day,remainingFraction:r});
 const model=(provider,id,extra={})=>({provider,id,api:'chat',authenticated:true,levels:['xhigh'],...extra});
 const sol=model('openai','gpt-6.2-sol'), opus=model('anthropic','claude-opus-5-5',{levels:['high']});
