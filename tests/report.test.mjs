@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {createRequire} from 'node:module';
-import {realpathSync,existsSync} from 'node:fs';
+import {realpathSync,existsSync,readFileSync} from 'node:fs';
 import {join,delimiter} from 'node:path';
 import {card,summary} from '../src/display.ts';
 
@@ -46,6 +46,10 @@ for(const [name,changes,suffix] of [
  for(const text of [inner,line]){if(suffix)assert.ok(text.includes(suffix),text);else assert.doesNotMatch(text,/daily budget|budget hold|primary unavailable/i);assert.match(text,/effort/i);assert.match(text,/1\.1/)}
  assert.ok(!lines.some(l=>/^[│ ]*(quota|budget)\s*[:=]/i.test(l)));if(name==='unavailable')assert.match(inner,/xhigh → high/);
  if(name==='crossing')assert.match(inner,/build 80%.*review 10%.*quick 10%/);
+ if(name==='primary'){
+   const readme=readFileSync(new URL('../README.md',import.meta.url),'utf8');
+   assert.equal(readme.match(/```text\n([\s\S]*?)\n```/)?.[1],lines.join('\n'),'README card matches actual renderer');
+ }
  if(['crossing','last-known','unavailable','primary'].includes(name))t.assert.snapshot(lines.join('\n'),{serializers:[x=>x]});
 });
 
