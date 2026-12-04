@@ -73,15 +73,25 @@ test('auto discloses a configured effort clamp before the physical stream',t=>{
     [['decision',undefined],['clamp',undefined],['chat','high']]);
 });
 
-// Unlike the small registry fixtures above, this consumer installs the six-row
-// policy byte-for-byte, with fake providers at the IDs it actually declares.
+// Unlike the small registry fixtures above, this consumer uses the installed starter
+// and fake providers at the IDs it actually declares.
 for(const npmInstall of [true,false])test(`public ${npmInstall?'tarball':'directory'} install: discover, route, restart with stale quota and preserve the concrete pin`,async t=>{
   const dir=mkdtempSync(join(tmpdir(),'router-consumer-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const [pkg]=JSON.parse(execFileSync('npm',['pack','--offline','--ignore-scripts','--json','--pack-destination',dir],{cwd:root,env:{PATH:process.env.PATH,HOME:dir,npm_config_cache:join(dir,'cache')},encoding:'utf8'}));
   const h=harness(t,{tarball:join(dir,pkg.filename),publicPolicy:true,npmInstall}),auto=['--model','pi-task-router/auto'];
   const opts=sample=>({extraEnv:{BRIDGE_SAMPLE:sample,PI_PROXY_KEY:'fixture',PUBLIC_WORKERS:'1',NO_SPAWNER:'1',TRACE_AUTO:'1'}});
   assert.ok(!h.cliArgs([]).args.includes('-e'));
-  assert.deepEqual(readFileSync(join(h.agent,'task-router.json')),readFileSync(join(root,'examples/task-router.json')));
+  // Exercise first launch from the installed package, not the checkout.
+  const active=join(h.agent,'task-router.json'),example=join(h.agent,'task-router.example.json');
+  unlinkSync(active);h.tty('example-hint',[],opts('under'));
+  assert.deepEqual(readFileSync(example),readFileSync(join(root,'examples/task-router.json')));
+  const policy=JSON.parse(readFileSync(example));assert.deepEqual(policy.quota,{enabled:false});
+  Object.assign(policy.classifier,{endpoint:'https://classifier.example/v1/systemone',model:'decider'});
+  writeFileSync(active,JSON.stringify(policy));
+  assert.match(h.run(['-p','/route first preview'],opts('under')).stderr,/Preview: review → openai\/gpt-6.2-sol/);
+  assert.deepEqual(h.events().map(e=>e.kind).filter(k=>['decision','quota','chat'].includes(k)),['decision']);
+  assert.ok(h.run(['-p','/route init'],opts('under')).stderr.includes(example));
+  policy.quota=JSON.parse(readFileSync(join(root,'examples/cliproxyapi-quota.json')));writeFileSync(active,JSON.stringify(policy));
   const p=rpc(t,h,auto,opts('under'));
   assert.ok((await p.send('get_available_models')).models.some(m=>m.provider==='pi-task-router'&&m.id==='auto'));
   assert.ok((await p.send('get_commands')).commands.some(c=>c.name==='route'));
@@ -96,7 +106,7 @@ for(const npmInstall of [true,false])test(`public ${npmInstall?'tarball':'direct
   const unavail=h.run([...auto,'--models','anthropic/claude-opus-5-5,pi-task-router/auto','-p','unavailable'],opts('under'));assert.match(unavail.stderr,/primary unavailable/);
   const chats=h.events().filter(e=>e.kind==='chat' && ['primary','over budget','still pinned','stale decision','unavailable'].includes(e.task[0].text));
   assert.deepEqual(chats.map(e=>[e.task[0].text,e.provider,e.model,e.thinking]),['primary','over budget','still pinned','stale decision','unavailable'].map((s,i)=>[s,i?'anthropic':'openai',i?'claude-opus-5-5':'gpt-6.2-sol','high']));
-  assert.deepEqual(h.events().filter(e=>e.kind==='decision').map(e=>e.task),['primary','tool smoke','over budget','stale decision','unavailable']);
+  assert.deepEqual(h.events().filter(e=>e.kind==='decision').map(e=>e.task),['first preview','primary','tool smoke','over budget','stale decision','unavailable']);
   assert.deepEqual(h.events().filter(e=>e.kind==='quota').map(e=>e.provider),Array(4).fill('codex'));
   h.tty('auto-turns',[],opts('stale')); // driver waits for the rendered applied card
 });

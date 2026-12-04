@@ -49,7 +49,9 @@ def recorded(kind, reason=None, minimum=1):
 
 
 try:
-    if mode in ("resume", "resume-prompt"):
+    if mode == "example-hint":
+        wait_for(lambda: b"copy to task-router.json and edit" in screen)
+    elif mode in ("resume", "resume-prompt"):
         wait_for(lambda: b"picker-fixture" in screen)
         os.write(fd, b"\r")
         wait_for(lambda: recorded("noop" if mode == "resume" else "chat"))
