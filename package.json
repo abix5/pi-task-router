@@ -1,16 +1,57 @@
 {
   "name": "pi-task-router",
   "version": "0.1.2",
-  "description": "Owner-configured model decisions for new Pi tasks",
+  "description": "Pick the model and thinking level for each Pi task with a classifier: /route preview, pi-task-router/auto model, subagent-ready, optional quota-aware substitutes",
   "license": "MIT",
   "type": "module",
-  "repository": "github:abix5/pi-task-router",
-  "keywords": ["pi-package", "pi-extension"],
-  "files": ["index.ts", "src", "examples", "docs", "CHANGELOG.md", "notices", "README.md"],
-  "pi": {"extensions": ["./index.ts"]},
-  "engines": {"node": ">=24"},
-  "scripts": {"typecheck": "tsc --noEmit", "test": "node --experimental-strip-types --test"},
-  "peerDependencies": {"@earendil-works/pi-coding-agent": ">=1.7.0 <2"},
-  "peerDependenciesMeta": {"@earendil-works/pi-coding-agent": {"optional": true}},
-  "devDependencies": {"@types/node": "24.19.1", "typescript": "~5.9.3"}
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/abix5/pi-task-router.git"
+  },
+  "keywords": [
+    "pi-package",
+    "pi-extension",
+    "pi",
+    "model-router",
+    "routing",
+    "classifier",
+    "subagents"
+  ],
+  "files": [
+    "index.ts",
+    "src",
+    "examples",
+    "docs",
+    "CHANGELOG.md",
+    "notices",
+    "README.md"
+  ],
+  "pi": {
+    "extensions": [
+      "./index.ts"
+    ]
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test"
+  },
+  "peerDependencies": {
+    "@earendil-works/pi-coding-agent": ">=1.7.0 <2"
+  },
+  "peerDependenciesMeta": {
+    "@earendil-works/pi-coding-agent": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@types/node": "24.19.1",
+    "typescript": "~5.9.3"
+  },
+  "homepage": "https://github.com/abix5/pi-task-router#readme",
+  "bugs": {
+    "url": "https://github.com/abix5/pi-task-router/issues"
+  }
 }
