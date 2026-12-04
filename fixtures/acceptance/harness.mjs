@@ -30,7 +30,7 @@ export function harness(t, {tarball,publicPolicy=false,npmInstall=false}={}) {
   const policy=JSON.parse(readFileSync(join(routerRoot,'examples/task-router.json'),'utf8'));
   const fixture=JSON.parse(readFileSync(join(root,'fixtures/task-router.json'),'utf8'));
   if(publicPolicy)copyFileSync(join(routerRoot,'examples/task-router.json'),join(agent,'task-router.json'));
-  else writeFileSync(join(agent,'task-router.json'),JSON.stringify({...policy,classes:fixture.classes,aliases:fixture.aliases,quota:fixture.quota}));
+  else writeFileSync(join(agent,'task-router.json'),JSON.stringify({...policy,classifier:fixture.classifier,classes:fixture.classes,aliases:fixture.aliases,quota:fixture.quota}));
   const settings=join(agent,'settings.json');
   writeFileSync(settings,JSON.stringify({...existsSync(settings)&&JSON.parse(readFileSync(settings)),defaultProvider:'example',defaultModel:'parent',defaultThinkingLevel:'off'}));
   const trace=join(home,'trace'); writeFileSync(trace,'');

@@ -1,3 +1,6 @@
+import {homedir} from 'node:os';
+import {join} from 'node:path';
+import {exampleName,provisionExample} from './src/example.ts';
 import {agentDirectory,budgetReader} from './src/budget-reader.ts';
 import {autoResolver} from './src/apply.ts';
 import {registerAuto} from './src/auto.ts';
@@ -17,7 +20,7 @@ type Commands = {
   registerEntryRenderer(type:string,render:(entry:{data?:Report})=>ReturnType<typeof card>|undefined):void;
   registerTool(tool:RouteTool):void;
   appendEntry(type:string,report:Report):void;
-  on(event:'session_shutdown', handler:() => void):void;
+  on(...args:['session_shutdown', () => void] | ['session_start', (event:unknown,ctx:RouterContext) => Promise<void>]):void;
   registerCommand(name:string, command:RouteCommand):void;
 };
 
@@ -37,7 +40,7 @@ export default async function taskRouter(pi:Commands & Parameters<typeof registe
   }));
   registerRouter(pi,ownerPolicy,hostLevels,await layout());
 }
-export function registerRouter(pi: Commands, readPolicy: () => Promise<RouterConfig>, levels:typeof hostLevels,tui:Layout): void {
+export function registerRouter(pi: Commands, readPolicy: () => Promise<RouterConfig>, levels:typeof hostLevels,tui:Layout, getDir=agentDirectory): void {
   pi.registerEntryRenderer(reportEntry,entry=>entry.data ? card(entry.data,tui) : undefined);
   let session = new AbortController();
   pi.on('session_shutdown', () => { session.abort(); session = new AbortController(); });
@@ -49,6 +52,15 @@ export function registerRouter(pi: Commands, readPolicy: () => Promise<RouterCon
     return {stale:lifetime.aborted,report:advisoryReport(mode,signal.aborted && decision.ok ? {ok:false,reason:'aborted'} : decision)};
   }
   const interactive=(ctx:RouterContext)=>ctx.mode==='tui' && ctx.hasUI;
+  pi.on('session_start',async (_,ctx)=>{
+    try {
+      const dir=await getDir(),result=await provisionExample(dir);
+      if(result.created && interactive(ctx)) {
+        const path=dir===join(homedir(),'.pi','agent') ? `~/.pi/agent/${exampleName}` : result.path;
+        ctx.ui.notify(`pi-task-router: example config at ${path} — copy to task-router.json and edit`);
+      }
+    } catch { /* An optional example must never block startup. */ }
+  });
   pi.registerTool({name:'route_task',label:'Route task',description:'Recommend a class and eligible model/thinking pairs. Does not switch models or dispatch.',
     parameters:{type:'object',properties:{task:{type:'string'}},required:['task'],additionalProperties:false},
     renderResult(result){return result.details ? card(result.details,tui) : {invalidate(){},render:w=>tui.wrapTextWithAnsi(result.content[0]?.text ?? '',Math.max(1,w))};},
@@ -62,6 +74,12 @@ export function registerRouter(pi: Commands, readPolicy: () => Promise<RouterCon
   pi.registerCommand('route', {
     description:'Preview the class and model for a task (does not dispatch)',
     async handler(task, ctx) {
+      if (task.trim()==='init') {
+        const result=await provisionExample(await getDir(),true);
+        const message=`pi-task-router: example ${result.created?'created':'already exists'} at ${result.path}`;
+        if(interactive(ctx))ctx.ui.notify(message);else process.stderr.write(`${message}\n`);
+        return;
+      }
       if (!task.trim()) {
         if (interactive(ctx)) ctx.ui.notify('Usage: /route <task>'); else process.stderr.write('Usage: /route <task>\n');
         return;

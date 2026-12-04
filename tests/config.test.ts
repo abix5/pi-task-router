@@ -1,12 +1,13 @@
+import {bridgeExample} from '../fixtures/bridge-example.ts';
 import '../fixtures/offline.ts';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync, readFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig, parseConfig } from '../src/config.ts';
 
-const sample = () => JSON.parse(readFileSync(new URL('../examples/task-router.json', import.meta.url), 'utf8'));
+const sample = () => bridgeExample();
 test('loads the documented example from the agent dir only and rereads on request', t => {
   const root = mkdtempSync(join(tmpdir(), 'task-router-'));
   const cwd = process.cwd();

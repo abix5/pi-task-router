@@ -1,0 +1,14 @@
+{
+  "source": {
+    "type": "cliproxyapi-pi-bridge",
+    "origin": "https://proxy.example",
+    "apiKeyEnv": "PI_PROXY_KEY",
+    "providers": {
+      "anthropic": "claude",
+      "openai": "codex"
+    },
+    "timeoutMs": 1000
+  },
+  "dailyBudgetPercent": 14.285714285714286,
+  "hysteresisPoints": 3
+}

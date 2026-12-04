@@ -2,8 +2,8 @@
   "version": 2,
   "classifier": {
     "protocol": "system-one",
-    "endpoint": "https://classifier.example/v1/systemone",
-    "model": "decider",
+    "endpoint": "https://YOUR-CLASSIFIER/v1/systemone",
+    "model": "YOUR-CLASSIFIER-MODEL",
     "response": "choice-only",
     "apiKeyEnv": "TASK_ROUTER_KEY",
     "timeoutMs": 2500,
@@ -53,18 +53,7 @@
     "unattended": "block"
   },
   "quota": {
-    "source": {
-      "type": "cliproxyapi-pi-bridge",
-      "origin": "https://proxy.example",
-      "apiKeyEnv": "PI_PROXY_KEY",
-      "providers": {
-        "anthropic": "claude",
-        "openai": "codex"
-      },
-      "timeoutMs": 1000
-    },
-    "dailyBudgetPercent": 14.285714285714286,
-    "hysteresisPoints": 3
+    "enabled": false
   },
   "effort": {
     "levels": [

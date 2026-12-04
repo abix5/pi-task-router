@@ -1,6 +1,7 @@
+import {bridgeExample} from '../fixtures/bridge-example.ts';
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,readFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {fakeRegistry} from '../fixtures/offline.ts';
@@ -10,7 +11,7 @@ import {budgetReader} from '../src/budget-reader.ts';
 import {bridgeSource} from '../src/quota-source.ts';
 
 const DAY=86400000, base=Date.UTC(2026,1,4), iso=t=>new Date(t).toISOString();
-const example=()=>JSON.parse(readFileSync(new URL('../examples/task-router.json',import.meta.url)));
+const example=()=>bridgeExample();
 // Exercise the transport, persisted budget and final role together. Only the bridge and classifier are faked.
 function router(t,policy,serve){
   const dir=mkdtempSync(join(tmpdir(),'serving-budget-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
