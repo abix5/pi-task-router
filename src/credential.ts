@@ -12,7 +12,7 @@ export function requestKey(ref:KeyReference,env:Readonly<Record<string,string|un
   }
   try {
     const path=ref.apiKeyFile.startsWith('~/')?join(homedir(),ref.apiKeyFile.slice(2)):ref.apiKeyFile;
-    const fd=openSync(path,constants.O_RDONLY|constants.O_NOFOLLOW|constants.O_NONBLOCK);
+    const fd=openSync(path,constants.O_RDONLY|constants.O_NONBLOCK);
     try {
       const st=fstatSync(fd);
       if(!st.isFile() || st.uid!==process.getuid?.() || (st.mode&0o077) || st.size<1 || st.size>16384)return;

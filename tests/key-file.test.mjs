@@ -29,5 +29,7 @@ test('remote transports reread private tokens and refuse unsafe files without a 
  const rejected=async()=>{await assert.rejects(classify(),{message:'auth'});assert.equal(await quota(),null);assert.deepEqual(calls,[]);};
  chmodSync(apiKeyFile,0o640);await rejected();chmodSync(apiKeyFile,0o600);
  writeFileSync(apiKeyFile,'\n');await rejected();rmSync(apiKeyFile);await rejected();
- const other=join(dir,'private');writeFileSync(other,'other-test-token',{mode:0o600});symlinkSync(other,apiKeyFile);await rejected();
+ const other=join(dir,'private');writeFileSync(other,'other-test-token',{mode:0o600});symlinkSync(other,apiKeyFile);
+ await classify();await quota();assert.deepEqual(calls.splice(0),Array(2).fill('Bearer other-test-token'));
+ chmodSync(other,0o640);await rejected();rmSync(other);await rejected();
 });
