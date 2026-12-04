@@ -9,7 +9,7 @@ export type ClassifierConfig = Limits & (
   | (Remote & { protocol: 'openai-chat-json'; output: 'json-schema' | 'json-object' })
 );
 // Pi 1.7 THINKING_LEVEL_OPTIONS (including max, distinct from xhigh).
-const levels = ['off','minimal','low','medium','high','xhigh','max'] as const;
+export const levels = ['off','minimal','low','medium','high','xhigh','max'] as const;
 export type ThinkingLevel = typeof levels[number];
 export interface RouterConfig {
   version: 2;

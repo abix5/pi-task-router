@@ -58,7 +58,8 @@ export function card(r:Report,tui:Layout) {
   return {invalidate(){},render(width:number) {
     const w=Math.min(80,Math.floor(width));if(w<1)return [];
     const border=w>=6, body=border?w-4:w;
-    const lines=rows(r).flatMap(s=>tui.wrapTextWithAnsi(s,body)).map(s=>tui.visibleWidth(s)>body?'?':s);
+    const note=ignoredNote(r);
+    const lines=[...rows(r),...(note?[note]:[])].flatMap(s=>tui.wrapTextWithAnsi(s,body)).map(s=>tui.visibleWidth(s)>body?'?':s);
     if(!border)return lines;
     const inner=lines.reduce((n,s)=>Math.max(n,tui.visibleWidth(s)),0);
     const rule='─'.repeat(inner+2);
@@ -67,7 +68,11 @@ export function card(r:Report,tui:Layout) {
 }
 function compact(s:string,max=100){const chars=Array.from(clean(s));return chars.length<=max?chars.join(''):chars.slice(0,max-1).join('')+'…';}
 function few<T>(list:T[],format:(v:T)=>string){return [...list.slice(0,3).map(format),...(list.length>3?[`… (+${list.length-3})`]:[])].join(', ') || 'none';}
+function ignoredNote(r:Report){return r.mode==='auto' && r.ignoredThinking?`requested ${clean(r.ignoredThinking)} ignored`:'';}
 export function summary(r:Report) {
+  const note=ignoredNote(r);return summaryBody(r)+(note?` | ${note}`:'');
+}
+function summaryBody(r:Report) {
   const disposition=r.picked?` | user pick=${compact(pair(r.picked))}${clamp(r,r.picked)}`:r.failure?` | ${compact(r.failure)}`:'';
   if(!r.ok && r.mode==='auto')return `Auto · ${r.status}: ${compact(reason(r))}${disposition} | evidence unavailable | ${source(r,compact)}`;
   if(!r.ok)return `${label(r)}: Route blocked: ${compact(reason(r))} | evidence unavailable | ${source(r,compact)}`;

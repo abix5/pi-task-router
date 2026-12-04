@@ -1,14 +1,14 @@
 import {guardSelection,ownNotification,type Setters} from './selection-lock.ts';
-import type {ThinkingLevel} from './config.ts';
+import {levels,type ThinkingLevel} from './config.ts';
 import type {RouterContext} from './context.ts';
 import {whileLive,type Model} from './decision.ts';
 
 export type LiveContext=RouterContext & {model?:Model;abort():void;sessionManager:{getSessionId():string}};
-type Request={reason:string;signal?:AbortSignal};
+type Request={reason:string;thinkingLevel:ThinkingLevel;signal?:AbortSignal};
 export type Pair={model:Model;thinkingLevel:string};
 type Input={text:string;source:string;images?:unknown[];streamingBehavior?:'steer'|'followUp'};
 type AutoHost=Setters & {
-  registerVirtualModel(def:{provider:string;id:string;name:string;route(req:Request,ctx:LiveContext):Promise<Pair>}):void;
+  registerVirtualModel(def:{provider:string;id:string;name:string;thinkingLevels:readonly ThinkingLevel[];route(req:Request,ctx:LiveContext):Promise<Pair>}):void;
   on(event:'input',handler:(e:Input,ctx:LiveContext)=>{action:'transform';text:string;images:unknown[]}|{action:'handled'}|void):void;
   on(event:'before_agent_start',handler:(e:{messageType:string;images?:unknown[]},ctx:LiveContext)=>void):void;
   on(event:'model_select',handler:(e:{model:Model},ctx:LiveContext)=>void):void;
@@ -17,7 +17,7 @@ type AutoHost=Setters & {
 const isAuto=(ctx:LiveContext)=>ctx.model?.provider==='pi-task-router' && ctx.model.id==='auto';
 export type PreparedPair=Pair & {report?:(failure?:string)=>void};
 export type Commit=(target:Model,level:ThinkingLevel,verify:()=>void)=>Promise<void>;
-export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,signal:AbortSignal,commit:Commit,sameSession:()=>boolean,checkLive:()=>void)=>Promise<PreparedPair>,deadlineMs=60_000) {
+export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,signal:AbortSignal,commit:Commit,sameSession:()=>boolean,checkLive:()=>void,ignoredThinking:ThinkingLevel)=>Promise<PreparedPair>,deadlineMs=60_000) {
   let generation=new AbortController();
   type Submission={session:string;text:string;envelope:unknown[]};
   let pending:Submission|undefined, active:Submission|undefined;
@@ -56,7 +56,7 @@ export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,s
       ctx.abort();
     }
   });
-  pi.registerVirtualModel({provider:'pi-task-router',id:'auto',name:'Auto (task router)',async route(req,ctx){
+  pi.registerVirtualModel({provider:'pi-task-router',id:'auto',name:'Auto (task router)',thinkingLevels:levels,async route(req,ctx){
     if(req.reason!=='user')throw Error('Auto requires a new user request');
     const task=active;
     active=undefined;
@@ -86,7 +86,7 @@ export function registerAuto(pi:AutoHost, resolve:(text:string,ctx:LiveContext,s
       if(pi.getThinkingLevel()!==level)throw Error('Auto: thinking level did not hold');
     };
     try{
-      const {model,thinkingLevel,report}=await resolve(task.text,ctx,signal,commit,sameSession,checkLive);
+      const {model,thinkingLevel,report}=await resolve(task.text,ctx,signal,commit,sameSession,checkLive,req.thinkingLevel);
       try{checkLive();}catch(e){
         if(sameSession())report?.(signal.reason?.name==='TimeoutError'?'routing deadline expired':'routing cancelled');
         throw e;

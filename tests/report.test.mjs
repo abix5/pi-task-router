@@ -48,3 +48,8 @@ for(const [name,changes,suffix] of [
  if(name==='crossing')assert.match(inner,/build 80%.*review 10%.*quick 10%/);
  if(['crossing','last-known','unavailable','primary'].includes(name))t.assert.snapshot(lines.join('\n'),{serializers:[x=>x]});
 });
+
+test('auto card distinguishes the ignored launcher level from the router effort',()=>{
+ const report={...current,ignoredThinking:'xhigh'};
+ assert.match(card(report,tui).render(80).join('\n'),/requested xhigh ignored/);
+});
