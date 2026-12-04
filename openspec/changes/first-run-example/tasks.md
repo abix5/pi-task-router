@@ -3,4 +3,4 @@
 
 ## 2. Package and guide
 - [x] 2.1 Rewrite and split the guide, preserving reference material and credits; bump to 0.1.2. Verify line count, links, packaged install, copy/edit and fake-classifier preview.
-- [ ] 2.2 Verify typecheck, three full offline suite passes and strict change validation.
+- [x] 2.2 Verify typecheck, three full offline suite passes and strict change validation.
