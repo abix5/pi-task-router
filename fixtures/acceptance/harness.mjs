@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 const here=dirname(fileURLToPath(import.meta.url));
 export const root=resolve(here,'../..');
 const source=p=>JSON.stringify(p);
-export function harness(t, {tarball,publicPolicy=false,npmInstall=false}={}) {
+export function harness(t, {tarball,fresh=false,npmInstall=false}={}) {
   const home=mkdtempSync(join(tmpdir(),'pi-router-'));
   t.after(()=>rmSync(home,{recursive:true,force:true}));
   const piCommand=process.env.PI_TEST_CLI || process.env.PATH.split(delimiter).map(d=>join(d,'pi')).find(existsSync);
@@ -29,8 +29,7 @@ export function harness(t, {tarball,publicPolicy=false,npmInstall=false}={}) {
   // Start with the packaged policy, then map its routes to this offline registry.
   const policy=JSON.parse(readFileSync(join(routerRoot,'examples/task-router.json'),'utf8'));
   const fixture=JSON.parse(readFileSync(join(root,'fixtures/task-router.json'),'utf8'));
-  if(publicPolicy)copyFileSync(join(routerRoot,'examples/task-router.json'),join(agent,'task-router.json'));
-  else writeFileSync(join(agent,'task-router.json'),JSON.stringify({...policy,classifier:fixture.classifier,classes:fixture.classes,aliases:fixture.aliases,quota:fixture.quota}));
+  if(!fresh)writeFileSync(join(agent,'task-router.json'),JSON.stringify({...policy,classifier:fixture.classifier,classes:fixture.classes,aliases:fixture.aliases,quota:fixture.quota}));
   const settings=join(agent,'settings.json');
   writeFileSync(settings,JSON.stringify({...existsSync(settings)&&JSON.parse(readFileSync(settings)),defaultProvider:'example',defaultModel:'parent',defaultThinkingLevel:'off'}));
   const trace=join(home,'trace'); writeFileSync(trace,'');

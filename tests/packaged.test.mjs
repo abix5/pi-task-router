@@ -48,6 +48,9 @@ test('packed extension: both MIT notices, real tool and command, standalone and 
   const dir=mkdtempSync(join(tmpdir(),'router-pack-auto-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const [pkg]=JSON.parse(execFileSync('npm',['pack','--offline','--ignore-scripts','--json','--pack-destination',dir],{cwd:root,env:{PATH:process.env.PATH,HOME:dir,npm_config_cache:join(dir,'cache')},encoding:'utf8'}));
   const files=pkg.files.map(f=>f.path);
+  // Relative links from the npm README must point into the installed package.
+  for(const [,link] of readFileSync(join(root,'README.md'),'utf8').matchAll(/\]\(([^)#]+)\)/g))
+    if(!/^https?:/.test(link))assert.ok(files.includes(link),`not packed: ${link}`);
   for(const name of ['MODEL-ROUTER-LICENSE','PI-LICENSE'])assert.ok(files.includes(`notices/${name}`));
   const h=harness(t,{tarball:join(dir,pkg.filename)}),opts={extraEnv:{NO_SPAWNER:'1'}};
   const args=['--model','pi-task-router/auto'];
@@ -78,12 +81,12 @@ test('auto discloses a configured effort clamp before the physical stream',t=>{
 for(const npmInstall of [true,false])test(`public ${npmInstall?'tarball':'directory'} install: discover, route, restart with stale quota and preserve the concrete pin`,async t=>{
   const dir=mkdtempSync(join(tmpdir(),'router-consumer-'));t.after(()=>rmSync(dir,{recursive:true,force:true}));
   const [pkg]=JSON.parse(execFileSync('npm',['pack','--offline','--ignore-scripts','--json','--pack-destination',dir],{cwd:root,env:{PATH:process.env.PATH,HOME:dir,npm_config_cache:join(dir,'cache')},encoding:'utf8'}));
-  const h=harness(t,{tarball:join(dir,pkg.filename),publicPolicy:true,npmInstall}),auto=['--model','pi-task-router/auto'];
+  const h=harness(t,{tarball:join(dir,pkg.filename),fresh:true,npmInstall}),auto=['--model','pi-task-router/auto'];
   const opts=sample=>({extraEnv:{BRIDGE_SAMPLE:sample,PI_PROXY_KEY:'fixture',PUBLIC_WORKERS:'1',NO_SPAWNER:'1',TRACE_AUTO:'1'}});
   assert.ok(!h.cliArgs([]).args.includes('-e'));
   // Exercise first launch from the installed package, not the checkout.
   const active=join(h.agent,'task-router.json'),example=join(h.agent,'task-router.example.json');
-  unlinkSync(active);h.tty('example-hint',[],opts('under'));
+  h.tty('example-hint',[],opts('under'));
   assert.deepEqual(readFileSync(example),readFileSync(join(root,'examples/task-router.json')));
   const policy=JSON.parse(readFileSync(example));assert.deepEqual(policy.quota,{enabled:false});
   Object.assign(policy.classifier,{endpoint:'https://classifier.example/v1/systemone',model:'decider'});

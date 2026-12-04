@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { loadConfig, parseConfig } from '../src/config.ts';
 
-const sample = () => bridgeExample();
+const sample = bridgeExample;
 test('loads the documented example from the agent dir only and rereads on request', t => {
   const root = mkdtempSync(join(tmpdir(), 'task-router-'));
   const cwd = process.cwd();
@@ -82,7 +82,7 @@ test('custom exact providers, aliases and ordered scale are not tied to the exam
   c.aliases={other:'there/deep/id'};c.effort={levels:['minimal','medium','max'],thresholds:[0.3,1.9]};
   c.quota.source.providers={here:'a',there:'b'};c.quota.source.sessionPrefixes={here:'header:'};assert.deepEqual(parseConfig(c),c);
 });
-test('shipped v2 pairs, effort and bridge mapping are explicit',()=>{
+test('shipped v2 pairs, effort and optional bridge mapping are explicit',()=>{
   const c=parseConfig(sample());
   const a='anthropic/claude-',o='openai/gpt-';
   assert.deepEqual(c.classes.map(r=>[r.id,r.target,r.substitute]),[
