@@ -18,6 +18,7 @@ globalThis.fetch = globalThis.fixtureFetch = async (url, opts) => {
         resetTime:process.env.BRIDGE_RESET}]}]}, {headers:{'X-Pi-Contract':'2'}});
   }
   if (String(url) !== 'https://classifier.example/v1/systemone') return deny();
+  if(process.env.CHILD_WORKER && opts.headers.Authorization!=='Bearer child-fixture-token')return new Response(null,{status:401});
   record('decision', {task:JSON.parse(opts.body).state.task,redirect:opts.redirect});
   if(process.env.CLASSIFIER_STALL)return new Promise(()=>{});
   if (process.env.NATIVE_CLASSIFIER==='redirect') {

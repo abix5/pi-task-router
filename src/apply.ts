@@ -1,6 +1,6 @@
 import {agentDirectory,budgetReader} from './budget-reader.ts';
 import {eligibleRows,whileLive,type Candidate} from './decision.ts';
-import type {RouterConfig} from './config.ts';
+import type {RouterConfig,ThinkingLevel} from './config.ts';
 import {scopedRegistry,operatorDialog} from './context.ts';
 import type {LiveContext,PreparedPair,Commit} from './auto.ts';
 import {routeTask,type Registry} from './route.ts';
@@ -10,7 +10,7 @@ import {clean} from './display.ts';
 class RouteFailure extends Error {}
 
 export function autoResolver(readPolicy:()=>Promise<RouterConfig>,levels:()=>Promise<Registry['supportedLevels']>,present:(ctx:LiveContext,r:Report)=>void,dialogMs=60_000){
-  return async(text:string,ctx:LiveContext,signal:AbortSignal,commit:Commit,sameSession:()=>boolean,checkLive:()=>void):Promise<PreparedPair>=>{
+  return async(text:string,ctx:LiveContext,signal:AbortSignal,commit:Commit,sameSession:()=>boolean,checkLive:()=>void,ignoredThinking:ThinkingLevel):Promise<PreparedPair>=>{
     const registry=scopedRegistry(ctx,await whileLive(signal,levels));
     let policy:RouterConfig|undefined;
     const result=await routeTask(async()=>policy=await readPolicy(),text,registry,signal,undefined,
@@ -59,13 +59,13 @@ export function autoResolver(readPolicy:()=>Promise<RouterConfig>,levels:()=>Pro
         const matches=()=>ctx.model?.provider===physical.provider && ctx.model?.id===physical.id;
         if(!matches() || !live())throw new RouteFailure('model switch did not hold');
       });
-      const success:Report={...result,mode:'auto',status:picked?'picked':'applied',...(picked?{picked,choices}:{})};
+      const success:Report={...result,mode:'auto',ignoredThinking,status:picked?'picked':'applied',...(picked?{picked,choices}:{})};
       // Publish only at the final checked handoff, not in this earlier microtask.
       return {model:physical,thinkingLevel:target.thinking,report:failure=>present(ctx,failure
-        ? {...result,mode:'auto',status:'failed',failure,choices} : success)};
+        ? {...result,mode:'auto',ignoredThinking,status:'failed',failure,choices} : success)};
     } catch (e) {
       const message=signal.aborted && signal.reason?.name==='TimeoutError' ? 'routing deadline expired' : e instanceof RouteFailure ? e.message : 'routing cancelled or could not complete';
-      if(sameSession())present(ctx,{...result,mode:'auto',status:'failed',failure:message,choices});
+      if(sameSession())present(ctx,{...result,mode:'auto',ignoredThinking,status:'failed',failure:message,choices});
       // Pi 1.7.0 classifies assistant errors by text (pi-ai/utils/retry.js).
       // A router refusal is terminal, not a transient physical-provider failure.
       // Preserve precise evidence in the report, never pass raw adapter errors.

@@ -49,6 +49,7 @@ export default function fakeProvider(pi) {
   });
   }
   registerWorker('example',['parent','build',...(process.env.CASE_TWIN ? ['latest/Review'] : []),...(process.env.MISSING_WORKER?[]:['latest/review'])]);
+  if(process.env.CHILD_WORKER)registerWorker('fixture',['worker']);
   if(process.env.PUBLIC_WORKERS){registerWorker('openai',['gpt-6.2-sol']);registerWorker('anthropic',['claude-opus-5-5']);}
   if(!process.env.NO_SPAWNER)pi.registerTool({name:'subagent',label:'Independent spawn',description:'Record arguments',parameters:{type:'object',properties:{task:{type:'string'},model:{type:'string'}}},execute:async(_,args)=>{record('unrelatedSpawn',{args});return {content:[{type:'text',text:'ok'}],details:{}};}});
   if(process.env.TRACE_AUTO){

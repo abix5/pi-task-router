@@ -16,7 +16,7 @@ Choose **one** install method (the registry release has not been verified):
 pi install npm:pi-task-router
 
 # Or install an npm pack artifact directly, without a registry:
-pi install "npm:pi-task-router@file:/absolute/path/to/pi-task-router-0.1.0.tgz"
+pi install "npm:pi-task-router@file:/absolute/path/to/pi-task-router-0.1.1.tgz"
 ```
 
 For either npm install on Pi 1.7.0, copy the **installed** example into the Pi
@@ -32,7 +32,7 @@ Alternatively, unpack the tarball into a permanent directory and install **that 
 ```sh
 agent="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
 mkdir -p "$agent/local/pi-task-router"
-tar -xzf /absolute/path/to/pi-task-router-0.1.0.tgz -C "$agent/local/pi-task-router"
+tar -xzf /absolute/path/to/pi-task-router-0.1.1.tgz -C "$agent/local/pi-task-router"
 pi install "$agent/local/pi-task-router/package"
 cp "$agent/local/pi-task-router/package/examples/task-router.json" "$agent/task-router.json"
 ```
@@ -112,6 +112,20 @@ waits for new input. A session killed before Pi’s first disk flush has no save
 selection to restore. If its saved model disappeared, Pi may choose its own
 startup fallback; the router only acts if the resulting selection is auto.
 
+## Using auto with subagent modules
+
+Add `pi-task-router/auto` **alongside the physical worker models** in the parent's `enabledModels` (or its `--models` list). Keep both in the child's scope too. Adding only auto lets a launcher select it but leaves the router no eligible worker.
+
+For example, with `fixture/worker` replaced by your own worker ID, the equivalent child command is:
+
+```sh
+pi --model pi-task-router/auto --thinking high --models pi-task-router/auto,fixture/worker -p @task.md
+```
+
+In a subagent module, spawn with `model: "pi-task-router/auto"`. Auto accepts all Pi thinking levels but ignores the one supplied by the launcher. The child classifies the task and sends it to the concrete worker at the router's effort level. The auto card notes the incoming selection, e.g. `requested high ignored`.
+
+Install the router and make the owner policy available in the child's Pi agent directory. The child needs credentials for the classifier, the quota source (if enabled), and the physical worker. If the launcher doesn't inherit the classifier or quota environment variable, replace `"apiKeyEnv": "TASK_ROUTER_KEY"` (or the quota reference) with, for example, `"apiKeyFile": "~/.config/pi/classifier.key"`. Provision that file privately for the child user; do not put the token in the spawn arguments or in `task-router.json`.
+
 ## Preview a task
 
 In an operator session, run `/route review this migration`. Pi displays the
@@ -185,18 +199,22 @@ ordinary Pi startup does not need a config.
   | `protocol` | Other fields |
   | --- | --- |
   | `pi-registry` | `ref`: exact registered classifier `provider/id`. Credentials come from Pi. |
-  | `system-one` | `endpoint`, `model`, `response`: `strict-pi` or `choice-only`; optional `apiKeyEnv`. |
-  | `openai-chat-json` | `endpoint`, `model`, `output`: `json-schema` or `json-object`; optional `apiKeyEnv`. |
+  | `system-one` | `endpoint`, `model`, `response`: `strict-pi` or `choice-only`; exactly one of `apiKeyEnv` or `apiKeyFile`. |
+  | `openai-chat-json` | `endpoint`, `model`, `output`: `json-schema` or `json-object`; exactly one of `apiKeyEnv` or `apiKeyFile`. |
 
   Remote endpoints are full URLs, not base URLs. Use HTTPS, or HTTP to
   `localhost`, `127.0.0.1` or `[::1]` for local deployments. URL credentials,
   queries and fragments are not accepted. `apiKeyEnv` refers to an environment
-  variable by name; never put key material in the file. Only configure a
+  variable by name. Alternatively, `apiKeyFile` names an absolute or `~/` path (expanded in the child). The router reads the token at request time, so rotation needs no restart. Symlinks are followed. The opened target must be a regular file owned by the child user with no group or other POSIX mode bits set (e.g. `0600`). **Extended ACLs are not inspected:** an ACL can grant access even at `0600`. Do not add ACLs to the key file. Keep the path and its target in directories you control. Store one nonempty printable ASCII token, at most 16 KiB including its optional trailing newline. Never put key material in the policy. Only configure a
   classifier you trust: the task text itself may contain sensitive information,
-  even for a preview. The router only sends bounded input text and class/effort criteria, never images, history or target mappings. It does not open paths or expand templates. Pi may already have folded CLI file arguments or stdin into the text **before** the router sees it; that text is not redacted.
+  even for a preview. The router only sends bounded input text and class/effort criteria, never images, history or target mappings. It does not open paths from task text or expand templates. Pi may already have folded CLI file arguments or stdin into the text **before** the router sees it; that text is not redacted.
 - `onFailure`: `interactive: "ask"`, `unattended: "block"`, integer
   `maxUserRetries` (0–3). No automatic retry or fallback model.
-- `quota`: omit or set `{"enabled": false}` to disable. The example declares a CLIProxyAPI pi-bridge source; replace its origin, key environment reference and registry-provider → upstream-provider mappings with your own installation’s values. Weekly settings are `dailyBudgetPercent` (default 100/7) and `hysteresisPoints` (default 3).
+- `quota`: omit or set `{"enabled": false}` to disable. The example declares a CLIProxyAPI pi-bridge source; replace its origin, key reference and registry-provider → upstream-provider mappings with your own installation’s values. Weekly settings are `dailyBudgetPercent` (default 100/7) and `hysteresisPoints` (default 3).
+
+## Release note: 0.1.1
+
+Auto now accepts a subagent launcher's thinking setting without overriding the router's choice. Remote classifiers and quota sources can use a private key file instead of an inherited variable. **Migration:** remote classifiers previously configured without authentication now require one of the two credential references; Pi registry authentication is unchanged.
 
 ## Development
 
@@ -277,7 +295,7 @@ Pi source: `dist/core/agent-session.js:2103–2111,2917–2918` and
 
 ### Weekly quota source
 
-Only the user agent policy can configure the trusted bridge origin. The router makes one cached `GET /v0/resource/plugins/pi-bridge/usage` with `X-Pi-Contract: 2` and an ordinary client bearer key from `apiKeyEnv` (not a management key). Map the **primary** registry provider to `claude` or `codex`; its physical model ID must be the model name accepted by that proxy. The query contains that model, mapped provider, and current Pi session ID, not task text. No refresh, redirect, retry, or admin endpoint is used.
+Only the user agent policy can configure the trusted bridge origin. The router makes one cached `GET /v0/resource/plugins/pi-bridge/usage` with `X-Pi-Contract: 2` and an ordinary client bearer key from `apiKeyEnv` or `apiKeyFile` (not a management key). Map the **primary** registry provider to `claude` or `codex`; its physical model ID must be the model name accepted by that proxy. The query contains that model, mapped provider, and current Pi session ID, not task text. No refresh, redirect, retry, or admin endpoint is used.
 
 **Single host namespace (default):** leave `quota.source.sessionPrefixes` unset, as in the shipped example. The router sends the bare Pi session ID once. The bridge resolves it if the same client key has exactly one unexpired host identity with that suffix. No namespace detection or extra setup is needed in that case.
 
