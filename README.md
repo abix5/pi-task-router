@@ -5,16 +5,17 @@ Your classifier chooses a task class and effort; your policy maps the class to w
 A preview starts no worker. Auto sends the task once, then leaves the chosen model selected.
 
 ```text
-Auto · applied → openai/gpt-6.2-sol · high
+┌────────────────────────────────────────────────────────────┐
+│ Auto · applied → anthropic/claude-opus-5-5 · high          │
+│ Class   build 80%, review 10%, quick 10%                   │
+│ Effort  medium 10%, high 70%, xhigh 20% · score 1.1 → high │
+│ Via     decider · system-one · 42 ms                       │
+└────────────────────────────────────────────────────────────┘
 ```
 
 ## Install
 
-With Node.js 24+ and Pi 1.7.0 (supported range: `>=1.7.0 <2`), run:
-
-```sh
-pi install npm:pi-task-router
-```
+With Node.js 24+ and Pi 1.7.0 (supported range: `>=1.7.0 <2`), run `pi install npm:pi-task-router`.
 
 Restart Pi. If neither file exists, the router writes `~/.pi/agent/task-router.example.json`.
 It never creates or replaces your active `task-router.json`. Run `/route init` to create the
@@ -29,9 +30,33 @@ agent="${PI_CODING_AGENT_DIR:-$HOME/.pi/agent}"
 cp -i "$agent/task-router.example.json" "$agent/task-router.json"
 ```
 
+### Classifier
+
+In `task-router.json`, set `classifier` to **one** of the objects below: this model reads the task text and picks its class and effort; it does not do the task.
+
+**System One** — set `model` to the decision model served at `endpoint`:
+```json
+{ "protocol": "system-one", "model": "pplx-decider", "response": "choice-only",
+  "endpoint": "https://YOUR-CLASSIFIER/v1/systemone", "apiKeyEnv": "TASK_ROUTER_KEY",
+  "timeoutMs": 2500, "maxTaskChars": 4000 }
+```
+**OpenAI-compatible chat** — set `model` to a chat model that can return JSON:
+```json
+{ "protocol": "openai-chat-json", "model": "YOUR-CHAT-MODEL", "output": "json-object",
+  "endpoint": "https://YOUR-HOST/v1/chat/completions", "apiKeyEnv": "TASK_ROUTER_KEY",
+  "timeoutMs": 2500, "maxTaskChars": 4000 }
+```
+**Registered in Pi** — set `ref` to an existing classifier’s exact `provider/id`:
+```json
+{ "protocol": "pi-registry",
+  "ref": "YOUR-PROVIDER/pplx-decider",
+  "timeoutMs": 2500, "maxTaskChars": 4000 }
+```
+For a System One endpoint, see the [cpa-decision plugin for CLIProxyAPI](https://github.com/abix5/cpa-decision).
+
 | Field | What to set |
 | --- | --- |
-| `classifier` | Replace the endpoint and model; supply `TASK_ROUTER_KEY` to Pi or use a private `apiKeyFile`. Only send tasks you can disclose to this classifier. |
+| `classifier` | Remote endpoint: supply `TASK_ROUTER_KEY` or use a private `apiKeyFile`. Registered classifier: Pi supplies credentials. Send only text you can disclose. |
 | `classes[].target`, `.substitute` | Check both `provider/model` IDs against your available, authenticated Pi workers. Keep or edit the six class descriptions and the shared `effort` scale. |
 | `quota` (optional) | Leave `{"enabled": false}` unless you have a CLIProxyAPI quota bridge. |
 

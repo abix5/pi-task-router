@@ -2,8 +2,8 @@
   "version": 2,
   "classifier": {
     "protocol": "system-one",
+    "model": "YOUR-CLASS-AND-EFFORT-DECIDER",
     "endpoint": "https://YOUR-CLASSIFIER/v1/systemone",
-    "model": "YOUR-CLASSIFIER-MODEL",
     "response": "choice-only",
     "apiKeyEnv": "TASK_ROUTER_KEY",
     "timeoutMs": 2500,
