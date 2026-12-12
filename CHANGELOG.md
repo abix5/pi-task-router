@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+With a quota source, alias primaries such as `latest/opus` are budgeted as the concrete model pi-cliproxyapi resolves them to; `route_task` adds `resolvedPrimary`. **Breaking:** a primary whose provider has no quota mapping (including an unresolvable alias) now fails with `quota-state` instead of being selected without a budget check. Requires pi-cliproxyapi with the `pi-cliproxyapi:resolve-alias` query for alias primaries.
+
 The requested effort level is now always the label the classifier chose; effort probabilities are shown in the report only. `effort.thresholds` is deprecated and ignored (existing configs still load). **Breaking:** `route_task` no longer returns `score`, and the report no longer shows a derived score.
 
 ## 0.1.2

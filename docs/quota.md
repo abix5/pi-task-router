@@ -43,3 +43,10 @@ Auto · applied → openai/gpt-6.2-sol · high (anthropic over daily budget: 7d 
 A fresh reading inside the band shows `(anthropic budget hold)`. Without a fresh reading the same choice shows `(anthropic budget hold: last known)`, never old numbers presented as current. An availability-driven substitution says `(primary unavailable)`. A primary recommendation has no suffix. There is no quota row or change to the existing quota footer.
 
 The tool returns exact `primary`, `substitute`, `chosenRole` and `selectionReason` separately from `evidence` (class) and `effortEvidence`. `requested` is the classifier's effort label, common to both roles, and `effective` matches `target.thinking` when eligible. `clamp` is null unless that model required a permitted adjustment (for example `{"requested":"xhigh","effective":"high"}`).
+
+## Alias primaries and unmapped providers
+
+A row may name a pi-cliproxyapi alias such as `latest/opus`, which Pi lists under a transport-less provider (`latest`). Before reading the budget the router asks pi-cliproxyapi, over Pi's shared event bus (`pi-cliproxyapi:resolve-alias`), which concrete model the alias stands for now, and reads quota and the recorded provider mode for that model (for example `anthropic/claude-opus-5-5`). The selected target is still the alias; pi-cliproxyapi pins it on selection. `route_task` then returns `resolvedPrimary`, and a budget reason names the concrete provider.
+
+With a quota source enabled, a primary whose (resolved) provider has no entry in `quota.source.providers` fails the decision with `quota-state` instead of being chosen without a budget check. This includes an alias that pi-cliproxyapi cannot resolve, and every alias when pi-cliproxyapi is missing or predates the query.
+

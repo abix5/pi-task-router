@@ -15,7 +15,7 @@ type Success=Extract<Report,{ok:true}>;
 function suffix(r:Success){
   if(!r.target || r.chosenRole!=='substitute' || (r.status!=='applied' && r.status!=='recommended'))return '';
   if(r.selectionReason==='primary-unavailable')return ' (primary unavailable)';
-  const provider=r.primary.split('/')[0], b=r.budget;
+  const provider=(r.resolvedPrimary??r.primary).split('/')[0], b=r.budget;
   if(r.selectionReason==='retained-provider-mode')return ` (${provider} budget hold${b?.fresh?'':': last known'})`;
   if(r.selectionReason==='weekly-budget' && b?.fresh && b.evidence)return ` (${provider} over daily budget: 7d ${Math.round(b.evidence.used)}% used vs ${Math.round(b.evidence.allowed)}% allowed)`;
   return '';
