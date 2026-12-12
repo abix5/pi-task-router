@@ -129,3 +129,12 @@ test('same scores and winner, locally distinct policy-ordered exact model/level 
     assert.deepEqual(r.target,models===all ? {model:'example/latest/review',thinking:'high'} : null);
   }
 });
+
+test('a close effort distribution never overrides the classifier choice', async () => {
+  const registry = fakeRegistry([model('latest/review',{levels:['medium','high','xhigh']})]);
+  const r = await decide(policy(), 'task', async () => ({classId:'review',evidence:{kind:'choice-only'},effort:'xhigh',
+    effortEvidence:{kind:'probabilities',byLevel:{medium:.01,high:.49,xhigh:.5}}}), registry, new AbortController().signal);
+  assert.ok(r.ok);
+  assert.equal(r.requested,'xhigh');assert.equal(r.target?.thinking,'xhigh');assert.ok(!('score' in r));
+  assert.deepEqual(r.effortEvidence,{kind:'probabilities',byLevel:{medium:.01,high:.49,xhigh:.5}});
+});

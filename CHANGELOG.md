@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+The requested effort level is now always the label the classifier chose; effort probabilities are shown in the report only. `effort.thresholds` is deprecated and ignored (existing configs still load). **Breaking:** `route_task` no longer returns `score`, and the report no longer shows a derived score.
+
 ## 0.1.2
 
 First launch now leaves an inactive, quota-disabled example in the user agent directory when neither file exists. `/route init` can create it later. The active policy is never created or replaced. The README is now a quickstart; detailed behaviour and setup are in `docs/`.

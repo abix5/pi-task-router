@@ -19,7 +19,7 @@ export interface RouterConfig {
   classes: { id: string; description: string; target: string; substitute: string }[];
   aliases?: Record<string, string>;
   onFailure: { interactive: 'ask'; unattended: 'block'; maxUserRetries: number };
-  effort: {levels:ThinkingLevel[]; thresholds:number[]};
+  effort: {levels:ThinkingLevel[]};
   quota?: { enabled:false } | {dailyBudgetPercent:number; hysteresisPoints:number; source:KeyReference & {
     type:'cliproxyapi-pi-bridge'; origin:string; providers:Record<string,string>; sessionPrefixes?:Record<string,string>; timeoutMs:number
   }};
@@ -88,6 +88,7 @@ function classifier(v: unknown): ClassifierConfig {
 }
 
 function effortScale(value:unknown): RouterConfig['effort'] {
+  // `thresholds` is a deprecated key: accepted for old configs, never validated or used.
   const scale=object(value,['levels','thresholds'],'effort');
   if (!Array.isArray(scale.levels) || !scale.levels.length) invalid('effort.levels');
   const ordered=scale.levels.map((v,i,a)=>{
@@ -95,12 +96,7 @@ function effortScale(value:unknown): RouterConfig['effort'] {
     if(n<0 || (i>0 && n<=levels.indexOf(a[i-1]))) invalid('effort.levels (expected increasing Pi levels)');
     return levels[n]!;
   });
-  if(!Array.isArray(scale.thresholds) || scale.thresholds.length!==ordered.length-1) invalid('effort.thresholds');
-  const thresholds=scale.thresholds.map((v,i,a)=>{
-    if(typeof v!=='number' || !Number.isFinite(v) || v<=0 || v>ordered.length-1 || (i>0 && v<=a[i-1])) invalid('effort.thresholds');
-    return v;
-  });
-  return {levels:ordered,thresholds};
+  return {levels:ordered};
 }
 function quotaConfig(value:unknown): NonNullable<RouterConfig['quota']> {
   const q=object(value,['source','dailyBudgetPercent','hysteresisPoints','enabled'],'quota (use dailyBudgetPercent and hysteresisPoints)');

@@ -54,16 +54,15 @@ type Recommendation = {selectedClassEligible:true; target:Pair} |
 type Selection={effective:ThinkingLevel|null;clamp:{requested:ThinkingLevel;effective:ThinkingLevel}|null;primary:string; substitute:string; chosenRole:'primary'|'substitute'|null;
   selectionReason:'primary'|'primary-unavailable'|'weekly-budget'|'retained-provider-mode'|'ineligible';
   primaryUnavailableReason?:Ineligibility; budget?:{basis?:Budget['basis'];fresh:boolean; evidence:Budget['evidence']}};
-type Verdict = ({ok:true; why:string; candidates:Candidate[]; requested:ThinkingLevel; score:number|null} & Classification & Recommendation & Selection) |
+type Verdict = ({ok:true; why:string; candidates:Candidate[]; requested:ThinkingLevel} & Classification & Recommendation & Selection) |
   {ok:false; reason:AdapterReason|'quota-state'};
 export type Decision = Verdict & {adapter:ClassifierConfig['protocol']; classifier:string; elapsedMs:number|null};
 
-export function requestedEffort(scale:RouterConfig['effort'], choice:string, evidence:EffortEvidence) {
+// The classifier's chosen label decides; effort probabilities are report-only evidence.
+export function requestedEffort(scale:RouterConfig['effort'], choice:string) {
   const chosen=scale.levels.find(l=>l===choice);
   if(!chosen) throw new ClassifierFailure('invalid-result');
-  if(evidence.kind==='choice-only') return {requested:chosen,score:null};
-  const score=scale.levels.reduce((sum,l,i)=>sum+i*evidence.byLevel[l]!,0);
-  return {score,requested:scale.levels[scale.thresholds.filter(cut=>score>=cut).length]!};
+  return {requested:chosen};
 }
 function nearest(levels:ThinkingLevel[], requested:ThinkingLevel, supported:readonly string[]) {
   const index=levels.indexOf(requested);
@@ -120,7 +119,7 @@ export async function decide<M extends Model>(config: RouterConfig, task: string
     if (Date.now() >= deadlineMs) return {...metrics,ok:false,reason:'timeout'};
     const row=config.classes.find(c=>c.id===answer.classId);
     if (!row) return {...metrics,ok:false,reason:'invalid-result'};
-    const effort=requestedEffort(config.effort,answer.effort,answer.effortEvidence);
+    const effort=requestedEffort(config.effort,answer.effort);
     const {candidates,unavailable}=eligibleRows(config,registry,effort.requested);
     const exact=(name:string)=>config.aliases && Object.hasOwn(config.aliases,name)?config.aliases[name]!:name;
     const primary=exact(row.target), substitute=exact(row.substitute);

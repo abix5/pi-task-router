@@ -11,8 +11,8 @@ ordinary Pi startup does not need a config.
 
 - Migrate to `version: 2`: replace every row's fixed `thinking` with an explicit `substitute` and add a shared `effort` scale. Old quota thresholds and plaintext API keys are rejected, not translated.
 - `classes` is nonempty. Each unique `id` has a nonblank `description`, `target` and `substitute`. Both routes must match exact registrations in **your** installation (provider, then everything after the first slash), or one-hop names in `aliases` mapping to exact IDs.
-- `effort.levels` lists unique Pi levels in increasing order; the first is the floor. Set one fewer strictly increasing numeric `thresholds`, each greater than zero and at most the last ordinal index. The example uses medium/high/xhigh.
-  With probabilities, multiply each level's zero-based index by its probability and sum. Count thresholds at or below the unrounded score: 0.5 selects high, 1.5 selects xhigh on the example scale. With choice only, use the effort label and report a null score. Both roles get the same request. The nearest supported **configured** level wins (ties go higher); if none is supported the route is ineligible. A clamp is shown as requested → effective before dispatch; an unexpected host clamp fails the handoff.
+- `effort.levels` lists unique Pi levels in increasing order; the first is the floor. The example uses medium/high/xhigh.
+  The requested level is always the effort label the classifier chose. Effort probabilities, when supplied, are shown in the report only and never change the request. `effort.thresholds` is deprecated: older configs may keep it, but it is ignored and not validated. Both roles get the same request. The nearest supported **configured** level wins (ties go higher); if none is supported the route is ineligible. A clamp is shown as requested → effective before dispatch; an unexpected host clamp fails the handoff.
 - `classifier`: all protocols require integer `timeoutMs` (1–120000) and
   `maxTaskChars` (1–65536). Choose **one** protocol and its own fields:
 
@@ -43,7 +43,7 @@ ordinary Pi startup does not need a config.
     "apiKeyEnv": "TASK_ROUTER_KEY", "timeoutMs": 2500, "maxTaskChars": 4000
   },
   "classes": [{"id": "review", "description": "Review a change for defects", "target": "example/reviewer", "substitute": "other/reviewer"}],
-  "effort": {"levels":["medium","high","xhigh"],"thresholds":[0.5,1.5]},
+  "effort": {"levels":["medium","high","xhigh"]},
   "onFailure": {"interactive": "ask", "unattended": "block", "maxUserRetries": 0}
 }
 ```

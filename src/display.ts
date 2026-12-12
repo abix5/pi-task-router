@@ -24,7 +24,7 @@ const pct=(p:number)=>`${Math.round(100*p)}%`;
 function effortText(r:Success){
   if(r.effortEvidence.kind==='choice-only')return `${r.effort} · choice only, no probabilities`;
   return Object.entries(r.effortEvidence.byLevel).map(([id,p])=>`${id} ${pct(p)}`).join(', ')+
-    ` · score ${Number(r.score!.toFixed(3))} → ${r.requested}`;
+    ` → ${r.requested}`;
 }
 function currentRows(r:Success){
   const selected=r.picked??r.target;

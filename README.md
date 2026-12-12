@@ -5,12 +5,12 @@ Your classifier chooses a task class and effort; your policy maps the class to w
 A preview starts no worker. Auto sends the task once, then leaves the chosen model selected.
 
 ```text
-┌────────────────────────────────────────────────────────────┐
-│ Auto · applied → anthropic/claude-opus-5-5 · high          │
-│ Class   build 80%, review 10%, quick 10%                   │
-│ Effort  medium 10%, high 70%, xhigh 20% · score 1.1 → high │
-│ Via     decider · system-one · 42 ms                       │
-└────────────────────────────────────────────────────────────┘
+┌───────────────────────────────────────────────────┐
+│ Auto · applied → anthropic/claude-opus-5-5 · high │
+│ Class   build 80%, review 10%, quick 10%          │
+│ Effort  medium 10%, high 70%, xhigh 20% → high    │
+│ Via     decider · system-one · 42 ms              │
+└───────────────────────────────────────────────────┘
 ```
 
 ## Install
