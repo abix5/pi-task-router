@@ -25,5 +25,5 @@ The owner's policy routes to local aliases such as `latest/opus` and `latest/gpt
 - `src/decision.ts` (resolve the primary before `readBudget`; new `resolvedPrimary` field), `src/budget-reader.ts` / `src/apply.ts` / `index.ts` (inject an alias resolver built on `pi.events`), `src/display.ts` (budget suffix provider).
 - Tests: decision with a fake resolver, `tests/budget-routing.test.mjs`, `tests/auto-quota-lock.test.mjs`, report tests.
 - Docs: `docs/quota.md`, README note on `latest/*` targets.
-- **Dependency**: requires a pi-cliproxyapi release containing `expose-alias-resolution`; with an older pi-cliproxyapi every alias primary fails with `quota-state` while a quota source is configured.
+- **Dependency**: requires a pi-cliproxyapi release containing `expose-alias-resolution`; with an older pi-cliproxyapi an alias primary whose literal provider is unmapped fails with `quota-state` while a quota source is configured.
 - Independent of `effort-follows-classifier-choice`.

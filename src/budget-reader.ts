@@ -1,6 +1,6 @@
 import {bridgeSource,type QuotaSource} from './quota-source.ts';
 import {providerBudget} from './provider-state.ts';
-import type {RouterConfig} from './config.ts';
+import {isExactReference,type RouterConfig} from './config.ts';
 import type {Budget} from './weekly-budget.ts';
 
 type Policy=Extract<RouterConfig['quota'],{source:unknown}>;
@@ -12,8 +12,6 @@ export const agentDirectory=async()=>(await import('@earendil-works/pi-coding-ag
 // pi-cliproxyapi answers this public query synchronously during the emit.
 export const RESOLVE_ALIAS_CHANNEL='pi-cliproxyapi:resolve-alias';
 type Bus={emit(channel:string,data:unknown):void};
-// Same grammar as an exact policy reference: provider segment, then a non-empty id with no blank segments.
-const provider=/^[A-Za-z0-9][A-Za-z0-9._-]*$/u, id=/^[^\s/]+(?:\/[^\s/]+)*$/u;
 export const noAliases:ResolveAlias=()=>null;
 /** Resolver bound to one host's event bus; the first response is authoritative, including an explicit null. */
 export function busResolver(bus:()=>Bus|undefined):ResolveAlias {
@@ -25,7 +23,7 @@ export function busResolver(bus:()=>Bus|undefined):ResolveAlias {
         if(answered)return;answered=true;
         if(!r || typeof r!=='object')return;
         const {provider:p,id:i}=r as {provider?:unknown;id?:unknown};
-        if(typeof p==='string' && typeof i==='string' && provider.test(p) && id.test(i))answer={provider:p,id:i};
+        if(typeof p==='string' && typeof i==='string' && !p.includes('/') && isExactReference(`${p}/${i}`))answer={provider:p,id:i};
       }});
     } catch {return null;}
     return answer;

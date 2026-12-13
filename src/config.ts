@@ -44,8 +44,10 @@ function label(v: unknown, field: string): string {
   if (typeof v !== 'string' || !/^[\w.-]+$/u.test(v)) invalid(field);
   return v;
 }
+/** Exact `provider/id` reference grammar shared by policy rows and resolved alias targets. */
+export const isExactReference=(v:unknown):v is string=>typeof v==='string' && /^[\w.-]+\/[^\s,|*?\/]+(?:\/[^\s,|*?\/]+)*$/u.test(v);
 function exact(v: unknown, field: string): string {
-  if (typeof v !== 'string' || !/^[\w.-]+\/[^\s,|*?\/]+(?:\/[^\s,|*?\/]+)*$/u.test(v)) invalid(field);
+  if (!isExactReference(v)) invalid(field);
   return v;
 }
 function endpoint(v: unknown): string {

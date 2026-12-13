@@ -56,11 +56,13 @@ test('event-bus resolver: first response is authoritative; malformed references 
   assert.equal(resolve('latest/opus'),null);
   bus.on(RESOLVE_ALIAS_CHANNEL,({alias,respond})=>{respond(targets[alias]??null);respond({provider:'evil',id:'x'});});
   assert.deepEqual(resolve('latest/opus'),targets['latest/opus']);assert.equal(resolve('latest/none'),null);
-  for(const bad of [{provider:'a/b',id:'x'},{provider:'anthropic',id:''},{provider:'anthropic',id:'  '},{provider:'anthropic',id:'x/'},{provider:'anthropic',id:'a b'},{provider:'',id:'x'},'x',null]){
+  for(const bad of [{provider:'a/b',id:'x'},{provider:'anthropic',id:''},{provider:'anthropic',id:'  '},{provider:'anthropic',id:'x/'},{provider:'anthropic',id:'a b'},{provider:'',id:'x'},{provider:'anthropic',id:'bad?model'},{provider:'anthropic',id:'bad,model'},'x',null]){
     const e=new EventEmitter();e.on(RESOLVE_ALIAS_CHANNEL,({respond})=>respond(bad));assert.equal(busResolver(()=>e)('latest/opus'),null,JSON.stringify(bad));
   }
   const nested=new EventEmitter();nested.on(RESOLVE_ALIAS_CHANNEL,({respond})=>respond({provider:'openrouter',id:'vendor/model-1'}));
   assert.deepEqual(busResolver(()=>nested)('latest/x'),{provider:'openrouter',id:'vendor/model-1'});
+  const under=new EventEmitter();under.on(RESOLVE_ALIAS_CHANNEL,({respond})=>respond({provider:'_proxy',id:'vendor/model'}));
+  assert.deepEqual(busResolver(()=>under)('latest/x'),{provider:'_proxy',id:'vendor/model'});
   assert.equal(busResolver(()=>undefined)('latest/opus'),null);
 });
 test('two hosts in one process each resolve on their own Pi bus',async ()=>{
