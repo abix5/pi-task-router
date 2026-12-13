@@ -53,7 +53,19 @@ export function autoResolver(readPolicy:()=>Promise<RouterConfig>,levels:()=>Pro
           : candidates();
         return allowed.some(c=>c.classId===target.classId && c.model===target.model && c.thinking===target.thinking);
       };
-      const sep=target.model.indexOf('/'),physical=registry.find(target.model.slice(0,sep),target.model.slice(sep+1));
+      const sep=target.model.indexOf('/'),named=registry.find(target.model.slice(0,sep),target.model.slice(sep+1));
+      // A local alias (e.g. latest/opus) has no transport: hand off its concrete model directly,
+      // so no follow-up switch has to pass the selection lock. Unresolved names stay as named.
+      let physical=named;
+      if(named){
+        let concrete:ReturnType<ResolveAlias>=null;
+        try {concrete=resolveAlias(target.model);} catch {concrete=null;}
+        if(concrete){
+          const m=registry.find(concrete.provider,concrete.id);
+          if(!m || !registry.hasConfiguredAuth(m) || !registry.supportedLevels(m).includes(target.thinking))throw new RouteFailure(`${clean(target.model)} resolves to an unusable model`);
+          physical=m;
+        }
+      }
       if(!physical || !live() || ctx.model?.provider!=='pi-task-router' || ctx.model.id!=='auto')throw new RouteFailure('selection or eligibility changed');
       await commit(physical,target.thinking,()=>{
         const matches=()=>ctx.model?.provider===physical.provider && ctx.model?.id===physical.id;
