@@ -28,7 +28,8 @@ function effortText(r:Success){
 }
 function currentRows(r:Success){
   const selected=r.picked??r.target;
-  const head=`${label(r)} · ${r.status}${selected?' → '+pair(selected)+clamp(r,selected)+suffix(r):''}`;
+  const via=r.dispatched?` = ${r.dispatched.model}`:'';
+  const head=`${label(r)} · ${r.status}${selected?' → '+pair(selected)+via+clamp(r,selected)+suffix(r):''}`;
   const byClass=r.evidence.kind==='probabilities'?r.evidence.byClass:null;
   const ranked=byClass ? [[r.classId,byClass[r.classId]!] as const,...Object.entries(byClass).filter(([id])=>id!==r.classId).sort((a,b)=>b[1]-a[1])]
     .map(([id,p])=>`${id} ${pct(p)}`).join(', ') : `${r.classId} · choice only, no probabilities`;
@@ -79,5 +80,6 @@ function summaryBody(r:Report) {
   const target=r.target ? `${compact(r.target.model)} · ${r.target.thinking}${clamp(r,r.target)}${clean(suffix(r))}` : `unavailable (${r.unavailableReason})`;
   const evidence=r.evidence.kind==='choice-only'?'choice only, no probabilities':few(Object.entries(r.evidence.byClass),([k,v])=>`${compact(k,32)}=${v}`);
   const eligible=few(r.candidates,c=>`${compact(c.classId,32)}: ${compact(c.model)} · ${c.thinking}`);
-  return `${label(r)}${r.mode==='auto'?` · ${r.status}`:''}: ${compact(r.classId)} → ${target} | ${evidence}${r.effortEvidence?' | effort='+compact(effortText(r),220):''} | why=${compact(r.why)}${disposition} | eligible=${eligible} | ${source(r,compact)}`;
+  const sent=r.dispatched?` | dispatched=${compact(r.dispatched.model)} · ${r.dispatched.thinking}`:'';
+  return `${label(r)}${r.mode==='auto'?` · ${r.status}`:''}: ${compact(r.classId)} → ${target}${sent} | ${evidence}${r.effortEvidence?' | effort='+compact(effortText(r),220):''} | why=${compact(r.why)}${disposition} | eligible=${eligible} | ${source(r,compact)}`;
 }

@@ -2,11 +2,15 @@
 
 ### Requirement: Auto hands off an alias target as its concrete model
 
-When auto applies a target that the alias resolver resolves to a concrete `provider/id`, it SHALL select that concrete model at the routed level instead of the alias, so that no follow-up model switch is needed under the selection lock. The concrete model MUST be found in the registry, have configured credentials and support the routed level; otherwise auto SHALL block the route without selecting anything. A target the resolver does not resolve SHALL be selected as named.
+When auto applies a target that the alias resolver resolves to a concrete `provider/id`, it SHALL select that concrete model at the routed level instead of the alias, so that no follow-up model switch is needed under the selection lock. The concrete model MUST be found under that exact identity, be a non-virtual chat model, have configured credentials and support the routed level, both before the switch and when the switch is verified; otherwise auto SHALL block the route without selecting anything. A scope that admits the alias admits its concrete target, as the pi-cliproxyapi pin would. For a budget-checked primary the handed-off model MUST be the `resolvedPrimary` whose quota was read; if the alias resolves differently at handoff, auto SHALL block and ask for a fresh route. A successful auto report SHALL disclose the dispatched concrete pair next to the alias. A target the resolver does not resolve SHALL be selected as named.
 
 #### Scenario: Alias target in auto
 - **WHEN** auto routes to `latest/opus` at high and the resolver answers `anthropic/claude-opus-5-5`
-- **THEN** auto selects `anthropic/claude-opus-5-5` at high and the selection holds
+- **THEN** auto selects `anthropic/claude-opus-5-5` at high, the selection holds, and the report shows `latest/opus · high` with `= anthropic/claude-opus-5-5`
+
+#### Scenario: Alias moves during the quota read
+- **WHEN** the primary's budget was read for `anthropic/claude-opus-5-5` and the alias resolves to another model at handoff
+- **THEN** auto blocks the route with a reason asking to route again
 
 #### Scenario: Alias resolves to an unusable model
 - **WHEN** the resolved model is missing, has no credentials or cannot run the routed level

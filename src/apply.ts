@@ -9,12 +9,12 @@ import {clean} from './display.ts';
 
 class RouteFailure extends Error {}
 
-export function autoResolver(readPolicy:()=>Promise<RouterConfig>,levels:()=>Promise<Registry['supportedLevels']>,present:(ctx:LiveContext,r:Report)=>void,dialogMs=60_000,resolveAlias:ResolveAlias=noAliases){
+export function autoResolver(readPolicy:()=>Promise<RouterConfig>,levels:()=>Promise<Registry['supportedLevels']>,present:(ctx:LiveContext,r:Report)=>void,dialogMs=60_000,resolveAlias:ResolveAlias=noAliases,getDir=agentDirectory){
   return async(text:string,ctx:LiveContext,signal:AbortSignal,commit:Commit,sameSession:()=>boolean,checkLive:()=>void,ignoredThinking:ThinkingLevel):Promise<PreparedPair>=>{
     const registry=scopedRegistry(ctx,await whileLive(signal,levels));
     let policy:RouterConfig|undefined;
     const result=await routeTask(async()=>policy=await readPolicy(),text,registry,signal,undefined,
-      budgetReader(agentDirectory,ctx.sessionManager?.getSessionId(),undefined,undefined,checkLive,resolveAlias));
+      budgetReader(getDir,ctx.sessionManager?.getSessionId(),undefined,undefined,checkLive,resolveAlias));
     const candidates=()=>{
       if(!policy)return [];
       const p=policy, choices:Candidate[]=[];
@@ -56,24 +56,33 @@ export function autoResolver(readPolicy:()=>Promise<RouterConfig>,levels:()=>Pro
       const sep=target.model.indexOf('/'),named=registry.find(target.model.slice(0,sep),target.model.slice(sep+1));
       // A local alias (e.g. latest/opus) has no transport: hand off its concrete model directly,
       // so no follow-up switch has to pass the selection lock. Unresolved names stay as named.
-      let physical=named;
+      // The alias stands in for its concrete model exactly as pi-cliproxyapi's own pin would,
+      // so a scope naming the alias admits that target; every other physical check still applies.
+      let physical=named, concrete:ReturnType<ResolveAlias>=null;
+      const level=target.thinking;
+      const usable=(m:typeof named)=>!!m && !!concrete && m.provider===concrete.provider && m.id===concrete.id &&
+        ((m as {type?:string}).type??'chat')==='chat' && m.api!=='pi-virtual' && registry.hasConfiguredAuth(m) && registry.supportedLevels(m).includes(level);
       if(named){
-        let concrete:ReturnType<ResolveAlias>=null;
         try {concrete=resolveAlias(target.model);} catch {concrete=null;}
+        // A budget-checked primary must hand off the same concrete model whose quota was read.
+        const checked=!picked && result.ok && result.chosenRole==='primary' ? result.resolvedPrimary : undefined;
+        if(checked && (!concrete || `${concrete.provider}/${concrete.id}`!==checked))throw new RouteFailure(`${clean(target.model)} changed during routing; route again`);
         if(concrete){
           const m=registry.find(concrete.provider,concrete.id);
-          if(!m || !registry.hasConfiguredAuth(m) || !registry.supportedLevels(m).includes(target.thinking))throw new RouteFailure(`${clean(target.model)} resolves to an unusable model`);
+          if(!usable(m))throw new RouteFailure(`${clean(target.model)} resolves to an unusable model`);
           physical=m;
         }
       }
       if(!physical || !live() || ctx.model?.provider!=='pi-task-router' || ctx.model.id!=='auto')throw new RouteFailure('selection or eligibility changed');
-      await commit(physical,target.thinking,()=>{
-        const matches=()=>ctx.model?.provider===physical.provider && ctx.model?.id===physical.id;
-        if(!matches() || !live())throw new RouteFailure('model switch did not hold');
+      const handed=physical;
+      await commit(handed,level,()=>{
+        const matches=()=>ctx.model?.provider===handed.provider && ctx.model?.id===handed.id;
+        if(!matches() || !live() || (concrete && !usable(registry.find(handed.provider,handed.id))))throw new RouteFailure('model switch did not hold');
       });
-      const success:Report={...result,mode:'auto',ignoredThinking,status:picked?'picked':'applied',...(picked?{picked,choices}:{})};
+      const dispatched=concrete?{dispatched:{model:`${handed.provider}/${handed.id}`,thinking:level}}:{};
+      const success:Report={...result,mode:'auto',ignoredThinking,status:picked?'picked':'applied',...(picked?{picked,choices}:{}),...dispatched};
       // Publish only at the final checked handoff, not in this earlier microtask.
-      return {model:physical,thinkingLevel:target.thinking,report:failure=>present(ctx,failure
+      return {model:handed,thinkingLevel:level,report:failure=>present(ctx,failure
         ? {...result,mode:'auto',ignoredThinking,status:'failed',failure,choices} : success)};
     } catch (e) {
       const message=signal.aborted && signal.reason?.name==='TimeoutError' ? 'routing deadline expired' : e instanceof RouteFailure ? e.message : 'routing cancelled or could not complete';
