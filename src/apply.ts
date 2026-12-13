@@ -61,12 +61,16 @@ export function autoResolver(readPolicy:()=>Promise<RouterConfig>,levels:()=>Pro
       let physical=named, concrete:ReturnType<ResolveAlias>=null;
       const level=target.thinking;
       const usable=(m:typeof named)=>!!m && !!concrete && m.provider===concrete.provider && m.id===concrete.id &&
-        ((m as {type?:string}).type??'chat')==='chat' && m.api!=='pi-virtual' && registry.hasConfiguredAuth(m) && registry.supportedLevels(m).includes(level);
+        ((m as {type?:string}).type??'chat')==='chat' && m.api!=='pi-virtual' && registry.hasConfiguredAuth(m) && registry.supportedLevels(m).includes(level) &&
+        // The scope exception covers the alias only; the target must still be in the host's unscoped available set.
+        ctx.modelRegistry.getAvailable().some(a=>a.provider===m.provider && a.id===m.id);
       if(named){
         try {concrete=resolveAlias(target.model);} catch {concrete=null;}
-        // A budget-checked primary must hand off the same concrete model whose quota was read.
-        const checked=!picked && result.ok && result.chosenRole==='primary' ? result.resolvedPrimary : undefined;
-        if(checked && (!concrete || `${concrete.provider}/${concrete.id}`!==checked))throw new RouteFailure(`${clean(target.model)} changed during routing; route again`);
+        // A budget-checked primary must hand off exactly the reference whose quota was read:
+        // the resolved model, or the literal name when it did not resolve then.
+        const budgeted=!picked && result.ok && result.chosenRole==='primary' && !!result.budget;
+        const now=concrete?`${concrete.provider}/${concrete.id}`:undefined;
+        if(budgeted && now!==result.resolvedPrimary)throw new RouteFailure(`${clean(target.model)} changed during routing; route again`);
         if(concrete){
           const m=registry.find(concrete.provider,concrete.id);
           if(!usable(m))throw new RouteFailure(`${clean(target.model)} resolves to an unusable model`);

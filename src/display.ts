@@ -39,7 +39,7 @@ function currentRows(r:Success){
 function rows(r:Report) {
   if(r.ok && r.primary && r.effortEvidence)return currentRows(r); // old saved entries retain their original layout
   const lines=[`${label(r)} · ${r.status}`];
-  if(r.picked)lines.push(`User pick  ${pair(r.picked)}${clamp(r,r.picked)}`);
+  if(r.picked)lines.push(`User pick  ${pair(r.picked)}${r.dispatched?` = ${r.dispatched.model}`:''}${clamp(r,r.picked)}`);
   if(r.failure)lines.push(`Reason  ${r.failure}`);
   if(r.ok){
     lines.push(`Target  ${r.target ? pair(r.target)+clamp(r,r.target) : `unavailable (${r.unavailableReason})`}`,`Class   ${r.classId}`);
@@ -74,12 +74,12 @@ export function summary(r:Report) {
   const note=ignoredNote(r);return summaryBody(r)+(note?` | ${note}`:'');
 }
 function summaryBody(r:Report) {
-  const disposition=r.picked?` | user pick=${compact(pair(r.picked))}${clamp(r,r.picked)}`:r.failure?` | ${compact(r.failure)}`:'';
+  const disposition=r.picked?` | user pick=${compact(pair(r.picked))}${r.dispatched?` = ${compact(r.dispatched.model)}`:''}${clamp(r,r.picked)}`:r.failure?` | ${compact(r.failure)}`:'';
   if(!r.ok && r.mode==='auto')return `Auto · ${r.status}: ${compact(reason(r))}${disposition} | evidence unavailable | ${source(r,compact)}`;
   if(!r.ok)return `${label(r)}: Route blocked: ${compact(reason(r))} | evidence unavailable | ${source(r,compact)}`;
   const target=r.target ? `${compact(r.target.model)} · ${r.target.thinking}${clamp(r,r.target)}${clean(suffix(r))}` : `unavailable (${r.unavailableReason})`;
   const evidence=r.evidence.kind==='choice-only'?'choice only, no probabilities':few(Object.entries(r.evidence.byClass),([k,v])=>`${compact(k,32)}=${v}`);
   const eligible=few(r.candidates,c=>`${compact(c.classId,32)}: ${compact(c.model)} · ${c.thinking}`);
-  const sent=r.dispatched?` | dispatched=${compact(r.dispatched.model)} · ${r.dispatched.thinking}`:'';
+  const sent=r.dispatched && !r.picked?` | dispatched=${compact(r.dispatched.model)} · ${r.dispatched.thinking}`:'';
   return `${label(r)}${r.mode==='auto'?` · ${r.status}`:''}: ${compact(r.classId)} → ${target}${sent} | ${evidence}${r.effortEvidence?' | effort='+compact(effortText(r),220):''} | why=${compact(r.why)}${disposition} | eligible=${eligible} | ${source(r,compact)}`;
 }

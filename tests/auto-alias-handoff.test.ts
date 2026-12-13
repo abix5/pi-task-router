@@ -40,7 +40,7 @@ test('without a resolution the named model is committed unchanged',async()=>{
   const {commits}=await run(undefined);assert.deepEqual(commits,['latest/opus high']);
   const again=await run(()=>null);assert.deepEqual(again.commits,['latest/opus high']);
 });
-for(const [name,extra] of [['virtual',[model('anthropic','claude-opus-5-5',{api:'pi-virtual'})]],['missing',[]],['no auth',[model('anthropic','claude-opus-5-5',{authenticated:false})]],['level unsupported',[model('anthropic','claude-opus-5-5',{levels:['medium']})]]] as const)
+for(const [name,extra] of [['not available',[model('anthropic','claude-opus-5-5',{available:false})]],['virtual',[model('anthropic','claude-opus-5-5',{api:'pi-virtual'})]],['missing',[]],['no auth',[model('anthropic','claude-opus-5-5',{authenticated:false})]],['level unsupported',[model('anthropic','claude-opus-5-5',{levels:['medium']})]]] as const)
   test(`a resolution to an unusable model (${name}) blocks the route without committing`,async()=>{
     await assert.rejects(run(()=>({provider:'anthropic',id:'claude-opus-5-5'}),[...extra]),/Route blocked: latest\/opus resolves to an unusable model/);
   });
@@ -59,6 +59,9 @@ test('a budget-checked primary whose alias moves before handoff is blocked',asyn
   c.classes=[{id:'build',description:'build',target:'latest/opus',substitute:'latest/gpt-sol'}];
   let calls=0;const moving:ResolveAlias=()=>(++calls===1?{provider:'anthropic',id:'claude-opus-5-5'}:{provider:'anthropic',id:'claude-opus-5-6'});
   await assert.rejects(run(moving,[model('anthropic','claude-opus-5-5'),model('anthropic','claude-opus-5-6')],{config:parseConfig(c),dir}),/changed during routing/);
+  calls=0;const appears:ResolveAlias=()=>(++calls===1?null:{provider:'anthropic',id:'claude-opus-5-5'});
+  const lit=structuredClone(c);lit.quota.source.providers={...lit.quota.source.providers,latest:'claude'};
+  await assert.rejects(run(appears,[model('anthropic','claude-opus-5-5')],{config:parseConfig(lit),dir}),/changed during routing/);
   calls=0;const steady:ResolveAlias=()=>({provider:'anthropic',id:'claude-opus-5-5'});
   const ok=await run(steady,[model('anthropic','claude-opus-5-5')],{config:parseConfig(c),dir});
   assert.deepEqual(ok.commits,['anthropic/claude-opus-5-5 high']);assert.equal(ok.reports[0]?.ok && ok.reports[0].resolvedPrimary,'anthropic/claude-opus-5-5');
