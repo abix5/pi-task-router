@@ -47,11 +47,31 @@ test('concrete mapped primary is unchanged and has no resolvedPrimary',async ctx
 test('no quota source: the resolver is never asked',async ctx=>{
   const h=setup(ctx,{quota:false});const r=await h.run();assert.ok(r.ok);assert.equal(r.target.model,'latest/opus');assert.equal(h.resolves(),0);
 });
-test('event-bus resolver: first valid synchronous answer, null without a listener or on junk',()=>{
+test('a resolved but unmapped provider fails quota-state without a quota read',async ctx=>{
+  const h=setup(ctx,{resolve:()=>({provider:'proxy',id:'gemma-4-31b-it'})});const r=await h.run();
+  assert.equal(r.ok,false);assert.equal(r.reason,'quota-state');assert.deepEqual(h.reads,[]);
+});
+test('event-bus resolver: first response is authoritative; malformed references are rejected',()=>{
   const bus=new EventEmitter();const resolve=busResolver(()=>bus);
   assert.equal(resolve('latest/opus'),null);
   bus.on(RESOLVE_ALIAS_CHANNEL,({alias,respond})=>{respond(targets[alias]??null);respond({provider:'evil',id:'x'});});
   assert.deepEqual(resolve('latest/opus'),targets['latest/opus']);assert.equal(resolve('latest/none'),null);
-  const junk=new EventEmitter();junk.on(RESOLVE_ALIAS_CHANNEL,({respond})=>respond({provider:'a/b',id:''}));assert.equal(busResolver(()=>junk)('latest/opus'),null);
+  for(const bad of [{provider:'a/b',id:'x'},{provider:'anthropic',id:''},{provider:'anthropic',id:'  '},{provider:'anthropic',id:'x/'},{provider:'anthropic',id:'a b'},{provider:'',id:'x'},'x',null]){
+    const e=new EventEmitter();e.on(RESOLVE_ALIAS_CHANNEL,({respond})=>respond(bad));assert.equal(busResolver(()=>e)('latest/opus'),null,JSON.stringify(bad));
+  }
+  const nested=new EventEmitter();nested.on(RESOLVE_ALIAS_CHANNEL,({respond})=>respond({provider:'openrouter',id:'vendor/model-1'}));
+  assert.deepEqual(busResolver(()=>nested)('latest/x'),{provider:'openrouter',id:'vendor/model-1'});
   assert.equal(busResolver(()=>undefined)('latest/opus'),null);
+});
+test('two hosts in one process each resolve on their own Pi bus',async ()=>{
+  const {realpathSync,existsSync}=await import('node:fs');const {delimiter,dirname}=await import('node:path');const {pathToFileURL}=await import('node:url');
+  // The host Pi's own event bus (same peer the acceptance harness uses).
+  const cli=process.env.PI_TEST_CLI || process.env.PATH.split(delimiter).map(d=>join(d,'pi')).find(existsSync);
+  const {createEventBus}=await import(pathToFileURL(join(dirname(realpathSync(cli)),'../core/event-bus.js')).href);
+  const a=createEventBus(),b=createEventBus();
+  a.on(RESOLVE_ALIAS_CHANNEL,({respond})=>respond({provider:'anthropic',id:'claude-opus-5-5'}));
+  b.on(RESOLVE_ALIAS_CHANNEL,({respond})=>respond({provider:'openai',id:'gpt-6.2-sol'}));
+  const ra=busResolver(()=>a),rb=busResolver(()=>b);
+  assert.deepEqual(ra('latest/opus'),{provider:'anthropic',id:'claude-opus-5-5'});assert.deepEqual(rb('latest/opus'),{provider:'openai',id:'gpt-6.2-sol'});
+  assert.deepEqual(ra('latest/opus'),{provider:'anthropic',id:'claude-opus-5-5'});
 });

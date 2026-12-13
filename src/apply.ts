@@ -1,4 +1,4 @@
-import {agentDirectory,budgetReader} from './budget-reader.ts';
+import {agentDirectory,budgetReader,noAliases,type ResolveAlias} from './budget-reader.ts';
 import {eligibleRows,whileLive,type Candidate} from './decision.ts';
 import type {RouterConfig,ThinkingLevel} from './config.ts';
 import {scopedRegistry,operatorDialog} from './context.ts';
@@ -9,12 +9,12 @@ import {clean} from './display.ts';
 
 class RouteFailure extends Error {}
 
-export function autoResolver(readPolicy:()=>Promise<RouterConfig>,levels:()=>Promise<Registry['supportedLevels']>,present:(ctx:LiveContext,r:Report)=>void,dialogMs=60_000){
+export function autoResolver(readPolicy:()=>Promise<RouterConfig>,levels:()=>Promise<Registry['supportedLevels']>,present:(ctx:LiveContext,r:Report)=>void,dialogMs=60_000,resolveAlias:ResolveAlias=noAliases){
   return async(text:string,ctx:LiveContext,signal:AbortSignal,commit:Commit,sameSession:()=>boolean,checkLive:()=>void,ignoredThinking:ThinkingLevel):Promise<PreparedPair>=>{
     const registry=scopedRegistry(ctx,await whileLive(signal,levels));
     let policy:RouterConfig|undefined;
     const result=await routeTask(async()=>policy=await readPolicy(),text,registry,signal,undefined,
-      budgetReader(agentDirectory,ctx.sessionManager?.getSessionId(),undefined,undefined,checkLive));
+      budgetReader(agentDirectory,ctx.sessionManager?.getSessionId(),undefined,undefined,checkLive,resolveAlias));
     const candidates=()=>{
       if(!policy)return [];
       const p=policy, choices:Candidate[]=[];

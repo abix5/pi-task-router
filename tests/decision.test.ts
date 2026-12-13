@@ -138,3 +138,12 @@ test('a close effort distribution never overrides the classifier choice', async 
   assert.equal(r.requested,'xhigh');assert.equal(r.target?.thinking,'xhigh');assert.ok(!('score' in r));
   assert.deepEqual(r.effortEvidence,{kind:'probabilities',byLevel:{medium:.01,high:.49,xhigh:.5}});
 });
+
+test('former threshold boundary distributions all request the chosen label through decide()', async () => {
+  const registry = fakeRegistry([model('latest/review',{levels:['medium','high','xhigh']})]);
+  for (const [medium,high,xhigh,choice] of [[.51,.49,0,'high'],[.5,.5,0,'medium'],[0,.51,.49,'xhigh'],[0,.5,.5,'high']] as const) {
+    const r = await decide(policy(), 'task', async () => ({classId:'review',evidence:{kind:'choice-only'},effort:choice,
+      effortEvidence:{kind:'probabilities',byLevel:{medium,high,xhigh}}}), registry, new AbortController().signal);
+    assert.ok(r.ok); assert.equal(r.requested, choice, `${medium}/${high}/${xhigh}`);
+  }
+});

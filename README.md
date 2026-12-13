@@ -73,9 +73,7 @@ To prefer a substitute when the primary is over its weekly spending pace:
 
 1. Replace `quota` with the [bridge block](examples/cliproxyapi-quota.json).
 2. Set the bridge origin, client key reference and registry-provider mappings.
-3. Keep the default budget or tune it using the [quota guide](docs/quota.md).
-
-Rows may name pi-cliproxyapi aliases such as `latest/opus`; the budget is then read for the concrete model the alias stands for (needs pi-cliproxyapi with the `pi-cliproxyapi:resolve-alias` query).
+3. Keep the default budget or tune it using the [quota guide](docs/quota.md) (it also covers `latest/*` alias primaries).
 
 ## Known limitations
 
