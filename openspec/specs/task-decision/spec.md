@@ -7,13 +7,17 @@ Let owners route a deliverable and its effort independently, using only eligible
 
 ### Requirement: Generic paired policy and bounded disclosure
 
-The router SHALL load a versioned user-only policy with unique class IDs, descriptions, exact primary `target` and `substitute` registrations, a common ordered effort scale and optional quota source. Rows MUST NOT specify thinking. It SHALL ship a six-class example without hard-coding those classes or providers. It SHALL validate the policy before transport, use credential references, bound task text and time, and send classifiers only task text, questions and criteria, never history, images, referenced files, credentials, worker IDs or quota. Diagnostics MUST omit raw task/response bodies and account identifiers.
+The router SHALL load a versioned user-only policy with unique class IDs, descriptions, exact primary `target` and `substitute` registrations, a common ordered effort scale and optional quota source. Rows MUST NOT specify thinking. It SHALL ship a six-class example without hard-coding those classes or providers. It SHALL validate the policy before transport, use credential references, bound task text and time, and send classifiers only task text, questions and criteria, never history, images, referenced files, credentials, worker IDs or quota. Diagnostics MUST omit raw task/response bodies and account identifiers. A legacy `effort.thresholds` key SHALL be accepted and ignored without validation; it MUST NOT influence any decision.
 
 Each remote classifier and each enabled quota source MUST declare exactly one of `apiKeyEnv` or `apiKeyFile`. For an absolute or `~/` file reference the router SHALL follow symlinks at request time, then check and read the same opened target. It MUST be a regular file owned by the current user with no group or other POSIX mode bits set. The router SHALL NOT inspect extended ACLs; operators MUST NOT add ACLs to the key file. Reports and logs MUST NOT expose the token.
 
 #### Scenario: Example versus owner-specific registry
 - **WHEN** an owner replaces the example with different class and provider IDs
-- **THEN** the same router uses the new policy without code changes; legacy per-row thinking, missing substitutes or invalid effort thresholds fail before sending the task.
+- **THEN** the same router uses the new policy without code changes; legacy per-row thinking, missing substitutes or an invalid effort level list fail before sending the task.
+
+#### Scenario: Legacy effort thresholds
+- **WHEN** a policy still contains `effort.thresholds`, whether well-formed or not
+- **THEN** the policy loads, the key has no effect on the requested level, and a policy without the key loads the same way.
 
 #### Scenario: Child has no credential environment
 - **WHEN** a classifier or quota request uses a configured key file whose target passes the ownership and mode checks instead of an environment reference
@@ -35,13 +39,17 @@ System One and Pi registry SHALL submit two named choice questions (`class`, `ef
 - **WHEN** a legacy classifier returns `class` but omits `effort`
 - **THEN** the decision fails with an incomplete-answer reason when the adapter receives the partial answers, or `unavailable` if the host has already converted the malformed reply to an undifferentiated error; no implicit fixed level or resend is permitted.
 
-### Requirement: Effort score, floor and visible clamp
+### Requirement: Effort choice, floor and visible clamp
 
-The router SHALL interpret `effort.levels` as ordered ordinal indices starting at zero. With valid probabilities it SHALL compute the unrounded weighted sum of indices and choose the level whose lower threshold has been reached; thresholds are inclusive upward. Defaults are medium/high/xhigh with thresholds 0.5 and 1.5. Without probabilities it SHALL use the chosen label directly. All rows and both routes use the same requested level. If a model cannot run that level, it SHALL choose the nearest supported configured level at or above the policy floor, disclose requested and effective levels, and never rely on a silent Pi clamp. With no such level the route is ineligible.
+The router SHALL interpret `effort.levels` as an ordered scale whose first entry is the floor. The requested level SHALL be the effort label the classifier chose, whether or not it supplied probabilities. Effort probabilities SHALL be preserved as evidence for reporting only; the router MUST NOT derive the requested level, or any numeric score, from them. All rows and both routes use the same requested level. If a model cannot run that level, it SHALL choose the nearest supported configured level at or above the policy floor, disclose requested and effective levels, and never rely on a silent Pi clamp. With no such level the route is ineligible.
+
+#### Scenario: Choice wins over a close distribution
+- **WHEN** the classifier answers `xhigh` with probabilities xhigh 0.50, high 0.49, medium 0.01
+- **THEN** the requested level is xhigh, and the probabilities are reported unchanged.
 
 #### Scenario: Boundary values and choice-only evidence
-- **WHEN** the default scale produces scores 0.49, 0.5, 1.49 and 1.5
-- **THEN** requested levels are medium, high, high and xhigh respectively; a choice-only `high` requests high without fabricating a numeric score.
+- **WHEN** the classifier's effort probabilities would have produced scores 0.49, 0.5, 1.49 or 1.5 under the former thresholds, or it answers `high` without probabilities
+- **THEN** each requested level equals the classifier's chosen label regardless of the distribution, and a choice-only `high` requests high without fabricating a numeric score.
 
 #### Scenario: Same request on a less capable substitute
 - **WHEN** xhigh is requested and the selected substitute supports high but not xhigh
@@ -98,3 +106,23 @@ The router SHALL first test the winning row's primary in the requesting Pi (exac
 #### Scenario: Substitute itself cannot run
 - **WHEN** primary unavailability or the primary provider's budget mode calls for a substitute that is also ineligible
 - **THEN** advice identifies both IDs and the failure; auto asks for an eligible explicit pick or fails unattended, without attempting a worker call.
+
+### Requirement: Weekly budget follows the concrete model behind an alias primary
+
+When a quota source is configured and the winning row's primary is locally eligible, the router SHALL, before reading the weekly budget, ask the alias resolver on the shared extension event bus (`pi-cliproxyapi:resolve-alias`) which concrete `provider/id` the primary currently stands for. If it answers with a concrete model, the router SHALL read the weekly budget and the durable provider mode for that concrete provider and model, exactly as if that model were the primary. If it answers `null` or nothing answers, the router SHALL use the primary as configured. When the provider of the model being budgeted (resolved or configured) is not a configured quota provider, the decision SHALL fail with reason `quota-state` and no worker is dispatched. The resolution MUST NOT change the selected target: on primary selection the router selects the configured alias. Without a configured quota source the router SHALL NOT query the resolver for budget evaluation (auto's handoff of an alias target is specified separately).
+
+#### Scenario: Alias primary over budget
+- **WHEN** the build row's primary is `latest/opus`, the resolver answers `anthropic/claude-opus-5-5`, and Anthropic's fresh weekly usage exceeds the allowance plus hysteresis
+- **THEN** the router reads quota for provider `anthropic` and model `claude-opus-5-5`, records Anthropic's substitute mode, and selects the row's substitute with reason `weekly-budget`
+
+#### Scenario: Alias primary within budget
+- **WHEN** the resolver answers `anthropic/claude-opus-5-5` and Anthropic is in primary mode
+- **THEN** the router selects `latest/opus` itself at the requested effort
+
+#### Scenario: Alias does not resolve
+- **WHEN** the primary is `latest/opus`, `latest` is not a configured quota provider, and the resolver answers `null` or is not installed
+- **THEN** the decision fails with `quota-state`; it neither selects the primary without a budget check nor substitutes silently
+
+#### Scenario: Concrete primary
+- **WHEN** the primary is `anthropic/claude-opus-5-5` and the resolver answers `null`
+- **THEN** the budget check is unchanged from current behaviour

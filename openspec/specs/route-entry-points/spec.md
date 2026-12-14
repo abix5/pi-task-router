@@ -51,7 +51,7 @@ Continue, resume and fork SHALL use Pi's current selection, not a separate “al
 
 ### Requirement: Visible classifier report
 
-After every auto decision or `/route` preview the router SHALL present one report of its outcome. The card SHALL fit 80 terminal columns, show the selected `provider/id · effective level`, winning class and runners-up with percentages, effort percentages (all three by default) and derived score when available, then classifier/adapter and measured latency. Missing evidence SHALL be explicitly labeled choice-only for the corresponding question; missing scores MUST NOT be invented. The header SHALL show a short reason suffix **only on actual substitution**: primary unavailability, verified weekly usage vs elapsed allowance, or retained budget mode. It MUST NOT present stale evidence as a fresh threshold crossing. There SHALL be no quota line. A clamped level MUST show the requested → effective change. Preview SHALL NOT imply a switch. `route_task` SHALL return the same decision structured, including both configured model IDs, the chosen role and reason, both evidence sets, eligible candidates and levels. Print/JSON/RPC SHALL emit one concise sanitized stderr line per decision without changing tool-result/stdout or run-failure channels.
+After every auto decision or `/route` preview the router SHALL present one report of its outcome. The card SHALL fit 80 terminal columns, show the selected `provider/id · effective level`, winning class and runners-up with percentages, effort percentages (all three by default) when available and the effort label the classifier chose, then classifier/adapter and measured latency. Missing evidence SHALL be explicitly labeled choice-only for the corresponding question; the router MUST NOT compute or show a derived effort score. The header SHALL show a short reason suffix **only on actual substitution**: primary unavailability, verified weekly usage vs elapsed allowance, or retained budget mode. It MUST NOT present stale evidence as a fresh threshold crossing. There SHALL be no quota line. A clamped level MUST show the requested → effective change. Preview SHALL NOT imply a switch. `route_task` SHALL return the same decision structured, including both configured model IDs, the chosen role and reason, both evidence sets, eligible candidates and levels, and no derived effort score. Print/JSON/RPC SHALL emit one concise sanitized stderr line per decision without changing tool-result/stdout or run-failure channels.
 
 #### Scenario: Over budget versus unavailable
 - **WHEN** a build task at high effort uses its OpenAI substitute because the Anthropic primary is over budget
@@ -68,6 +68,10 @@ After every auto decision or `/route` preview the router SHALL present one repor
 #### Scenario: Unattended report
 - **WHEN** an unattended decision completes or fails
 - **THEN** one sanitized router line on stderr identifies outcome, pair if known, evidence or its absence, classifier and latency if known; normal tool results, RPC frames and run errors retain their own channels.
+
+#### Scenario: Effort line shows probabilities and the chosen label
+- **WHEN** the classifier answers `xhigh` with effort probabilities medium 1%, high 49%, xhigh 50%
+- **THEN** the effort line shows those percentages and `→ xhigh`, with no score.
 
 ### Requirement: Explicit recovery, never a fallback worker
 
@@ -118,3 +122,31 @@ Previously startup did not write configuration files. On session start the exten
 #### Scenario: Concurrent or unwritable startup
 - **WHEN** publication races another writer or cannot finish
 - **THEN** startup continues without a partial example, overwritten destination or success hint from a failed writer.
+
+### Requirement: Auto hands off an alias target as its concrete model
+
+When auto applies a target that the alias resolver resolves to a concrete `provider/id`, it SHALL select that concrete model at the routed level instead of the alias, so that no follow-up model switch is needed under the selection lock. The concrete model MUST be found under that exact identity, be a non-virtual chat model, have configured credentials and support the routed level, both before the switch and when the switch is verified; otherwise auto SHALL block the route without selecting anything. A scope that admits the alias admits its concrete target, as the pi-cliproxyapi pin would. For a budget-checked primary the handed-off model MUST be the `resolvedPrimary` whose quota was read; if the alias resolves differently at handoff, auto SHALL block and ask for a fresh route. A successful auto report SHALL disclose the dispatched concrete pair next to the alias. A target the resolver does not resolve SHALL be selected as named.
+
+#### Scenario: Alias target in auto
+- **WHEN** auto routes to `latest/opus` at high and the resolver answers `anthropic/claude-opus-5-5`
+- **THEN** auto selects `anthropic/claude-opus-5-5` at high, the selection holds, and the report shows `latest/opus · high` with `= anthropic/claude-opus-5-5`
+
+#### Scenario: Alias moves during the quota read
+- **WHEN** the primary's budget was read for `anthropic/claude-opus-5-5` and the alias resolves to another model at handoff
+- **THEN** auto blocks the route with a reason asking to route again
+
+#### Scenario: Alias resolves to an unusable model
+- **WHEN** the resolved model is missing, has no credentials or cannot run the routed level
+- **THEN** auto blocks the route with a reason naming the alias and selects nothing
+
+### Requirement: Resolved primary is disclosed
+
+When the weekly budget was evaluated for a concrete model behind an alias primary, `route_task` SHALL return that concrete `provider/id` as `resolvedPrimary` alongside the configured `primary`, and the report's weekly-budget reason suffix SHALL name the concrete provider. When no resolution happened, `resolvedPrimary` SHALL be absent and the report is unchanged.
+
+#### Scenario: Substitution for an over-budget alias
+- **WHEN** `latest/opus` resolves to `anthropic/claude-opus-5-5` and the substitute is chosen for budget
+- **THEN** the header reads like `auto → latest/gpt-sol · high  (anthropic over daily budget: 7d 52% used vs 43% allowed)` and `route_task` returns `primary: "latest/opus"`, `resolvedPrimary: "anthropic/claude-opus-5-5"`
+
+#### Scenario: Concrete primary
+- **WHEN** the primary is a concrete model
+- **THEN** `resolvedPrimary` is absent

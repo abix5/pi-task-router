@@ -49,8 +49,6 @@ const invalid: Record<string, Edit> = {
   'missing substitute':c=>delete c.classes[0].substitute,'legacy thinking':c=>c.classes[0].thinking='high',
   'no levels':c=>c.effort.levels=[], 'bad level':c=>c.effort.levels[1]='unbounded',
   'duplicate level':c=>c.effort.levels[1]='medium','unordered levels':c=>c.effort.levels.reverse(),
-  'cut count':c=>c.effort.thresholds.pop(),'zero cut':c=>c.effort.thresholds[0]=0,
-  'unordered cuts':c=>c.effort.thresholds.reverse(),'out of range cut':c=>c.effort.thresholds[1]=2.1,
   'old quota threshold':c=>c.quota.remainingThreshold=10,'quota key':c=>c.quota.source.apiKey='secret',
   'budget zero':c=>c.quota.dailyBudgetPercent=0,'budget over':c=>c.quota.dailyBudgetPercent=101,
   'band range':c=>c.quota.hysteresisPoints=100,'source path':c=>c.quota.source.origin+='/'+'admin',
@@ -77,9 +75,16 @@ test('accepts explicit protocol forms and loopback HTTP', () => {
   assert.deepEqual(parseConfig(c), c);
 });
 
+test('legacy effort.thresholds is accepted, ignored and never validated',()=>{
+  const expected=parseConfig(sample()).effort;
+  for(const thresholds of [[0.5,1.5],[9,-1],'junk',null]){
+    const c=sample();c.effort={...c.effort,thresholds};
+    assert.deepEqual(parseConfig(c).effort,expected);
+  }
+});
 test('custom exact providers, aliases and ordered scale are not tied to the example',()=>{
   const c=sample();c.classes=[{id:'one',description:'D',target:'here/deep/id',substitute:'other'}];
-  c.aliases={other:'there/deep/id'};c.effort={levels:['minimal','medium','max'],thresholds:[0.3,1.9]};
+  c.aliases={other:'there/deep/id'};c.effort={levels:['minimal','medium','max']};
   c.quota.source.providers={here:'a',there:'b'};c.quota.source.sessionPrefixes={here:'header:'};assert.deepEqual(parseConfig(c),c);
 });
 test('shipped v2 pairs, effort and optional bridge mapping are explicit',()=>{
@@ -89,7 +94,7 @@ test('shipped v2 pairs, effort and optional bridge mapping are explicit',()=>{
     ['quick',a+'haiku-5-5',o+'6-luna'],['scoped',a+'sonnet-5-5',o+'6.1-terra'],
     ['build',a+'opus-5-5',o+'6.2-sol'],['review',o+'6.2-sol',a+'opus-5-5'],
     ['diagnose',a+'opus-5-5',o+'6.2-sol'],['architect',a+'fable-5-2',o+'6.2-astra']]);
-  assert.deepEqual(c.effort,{levels:['medium','high','xhigh'],thresholds:[0.5,1.5]});
+  assert.deepEqual(c.effort,{levels:['medium','high','xhigh']});
   assert.ok(c.quota && 'source' in c.quota);assert.deepEqual(c.quota.source.providers,{anthropic:'claude',openai:'codex'});
   assert.equal(c.quota.dailyBudgetPercent,100/7);assert.equal(c.quota.hysteresisPoints,3);
 });

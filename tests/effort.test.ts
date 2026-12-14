@@ -6,12 +6,12 @@ import {eligibleRows, requestedEffort} from '../src/decision.ts';
 import {fakeRegistry} from '../fixtures/offline.ts';
 import {scopedRegistry} from '../src/context.ts';
 const config=parseConfig(JSON.parse(readFileSync(new URL('../fixtures/task-router.json',import.meta.url),'utf8')));
-test('effort threshold comparisons use the ordinal mean, not the winning label or rounded score',()=>{
-  for(const [medium,high,xhigh,score,requested] of [[.51,.49,0,.49,'medium'],[.5,.5,0,.5,'high'],[0,.51,.49,1.49,'high'],[0,.5,.5,1.5,'xhigh']] as const){
-    assert.deepEqual(requestedEffort(config.effort,'medium',{kind:'probabilities',byLevel:{medium,high,xhigh}}),{score,requested});
+test('the classifier label decides the requested level; probabilities never override it',()=>{
+  for(const [medium,high,xhigh,choice] of [[.51,.49,0,'high'],[.5,.5,0,'medium'],[0,.51,.49,'xhigh'],[0,.5,.5,'high'],[.01,.49,.5,'xhigh']] as const){
+    assert.deepEqual(requestedEffort(config.effort,choice),{requested:choice},`${medium}/${high}/${xhigh}`);
   }
-  assert.deepEqual(requestedEffort({levels:['medium','max'],thresholds:[.25]},'medium',{kind:'probabilities',byLevel:{medium:.75,max:.25}}),{score:.25,requested:'max'});
-  assert.deepEqual(requestedEffort(config.effort,'high',{kind:'choice-only'}),{score:null,requested:'high'});
+  assert.deepEqual(requestedEffort({levels:['medium','max']},'max'),{requested:'max'});
+  assert.throws(()=>requestedEffort(config.effort,'max'),/invalid-result/);
 });
 test('both roles use the same request; ties go up, nearest stays above floor and within the current registry/scope',()=>{
   const row={...config.classes[0]!,substitute:'other/backup/deep'};

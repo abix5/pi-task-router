@@ -1,7 +1,7 @@
 import {homedir} from 'node:os';
 import {join} from 'node:path';
 import {exampleName,provisionExample} from './src/example.ts';
-import {agentDirectory,budgetReader} from './src/budget-reader.ts';
+import {agentDirectory,budgetReader,busResolver,noAliases,type ResolveAlias} from './src/budget-reader.ts';
 import {autoResolver} from './src/apply.ts';
 import {registerAuto} from './src/auto.ts';
 import { loadConfig, type RouterConfig } from './src/config.ts';
@@ -33,14 +33,16 @@ async function hostLevels():Promise<Registry['supportedLevels']> {
   return (await import('@earendil-works/pi-ai')).getSupportedThinkingLevels;
 }
 
-export default async function taskRouter(pi:Commands & Parameters<typeof registerAuto>[0], layout=()=>import('@earendil-works/pi-tui')) {
+export default async function taskRouter(pi:Commands & Parameters<typeof registerAuto>[0] & {events?:{emit(channel:string,data:unknown):void}}, layout=()=>import('@earendil-works/pi-tui')) {
+  // One resolver per extension instance: never answer from another host's bus.
+  const resolveAlias=busResolver(()=>pi.events);
   registerAuto(pi,autoResolver(ownerPolicy,hostLevels,(ctx,r)=>{
     if(ctx.mode==='tui' && ctx.hasUI)pi.appendEntry(reportEntry,r);
     else process.stderr.write(`${summary(r)}\n`);
-  }));
-  registerRouter(pi,ownerPolicy,hostLevels,await layout());
+  },undefined,resolveAlias));
+  registerRouter(pi,ownerPolicy,hostLevels,await layout(),agentDirectory,resolveAlias);
 }
-export function registerRouter(pi: Commands, readPolicy: () => Promise<RouterConfig>, levels:typeof hostLevels,tui:Layout, getDir=agentDirectory): void {
+export function registerRouter(pi: Commands, readPolicy: () => Promise<RouterConfig>, levels:typeof hostLevels,tui:Layout, getDir=agentDirectory, resolveAlias:ResolveAlias=noAliases): void {
   pi.registerEntryRenderer(reportEntry,entry=>entry.data ? card(entry.data,tui) : undefined);
   let session = new AbortController();
   pi.on('session_shutdown', () => { session.abort(); session = new AbortController(); });
@@ -48,7 +50,7 @@ export function registerRouter(pi: Commands, readPolicy: () => Promise<RouterCon
     const lifetime=session.signal;
     const signal=AbortSignal.any([lifetime,...(ctx.signal?[ctx.signal]:[]),...(call?[call]:[])]);
     const decision=await routeTask(readPolicy,task,scopedRegistry(ctx,await levels()),signal,
-      mode==='preview' ? operatorDialog(ctx) : undefined,budgetReader(agentDirectory,ctx.sessionManager?.getSessionId()));
+      mode==='preview' ? operatorDialog(ctx) : undefined,budgetReader(agentDirectory,ctx.sessionManager?.getSessionId(),undefined,undefined,undefined,resolveAlias));
     return {stale:lifetime.aborted,report:advisoryReport(mode,signal.aborted && decision.ok ? {ok:false,reason:'aborted'} : decision)};
   }
   const interactive=(ctx:RouterContext)=>ctx.mode==='tui' && ctx.hasUI;

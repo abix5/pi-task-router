@@ -60,10 +60,6 @@
       "medium",
       "high",
       "xhigh"
-    ],
-    "thresholds": [
-      0.5,
-      1.5
     ]
   }
 }

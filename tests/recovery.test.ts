@@ -5,7 +5,7 @@ import { parseConfig } from '../src/config.ts';
 import { decide } from '../src/decision.ts';
 import { routeTask } from '../src/route.ts';
 
-const policy = (timeoutMs = 1000) => parseConfig({version:2,effort:{levels:['medium'],thresholds:[]},classifier:{protocol:'pi-registry',ref:'owner/judge',maxTaskChars:50,timeoutMs},
+const policy = (timeoutMs = 1000) => parseConfig({version:2,effort:{levels:['medium']},classifier:{protocol:'pi-registry',ref:'owner/judge',maxTaskChars:50,timeoutMs},
   classes:[{id:'review',target:'example/review',substitute:'other/backup',description:'review changes'}],onFailure:{interactive:'ask',unattended:'block',maxUserRetries:1}});
 const answer = {stopReason:'stop',answers:{effort:{type:'choice',choice:'medium'},class:{type:'choice',choice:'review'}}};
 function registry(classify:(model:unknown,input:{state:{task:string}},opts:{signal:AbortSignal}) => Promise<unknown>) {

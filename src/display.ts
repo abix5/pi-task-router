@@ -15,7 +15,7 @@ type Success=Extract<Report,{ok:true}>;
 function suffix(r:Success){
   if(!r.target || r.chosenRole!=='substitute' || (r.status!=='applied' && r.status!=='recommended'))return '';
   if(r.selectionReason==='primary-unavailable')return ' (primary unavailable)';
-  const provider=r.primary.split('/')[0], b=r.budget;
+  const provider=(r.resolvedPrimary??r.primary).split('/')[0], b=r.budget;
   if(r.selectionReason==='retained-provider-mode')return ` (${provider} budget hold${b?.fresh?'':': last known'})`;
   if(r.selectionReason==='weekly-budget' && b?.fresh && b.evidence)return ` (${provider} over daily budget: 7d ${Math.round(b.evidence.used)}% used vs ${Math.round(b.evidence.allowed)}% allowed)`;
   return '';
@@ -24,11 +24,12 @@ const pct=(p:number)=>`${Math.round(100*p)}%`;
 function effortText(r:Success){
   if(r.effortEvidence.kind==='choice-only')return `${r.effort} · choice only, no probabilities`;
   return Object.entries(r.effortEvidence.byLevel).map(([id,p])=>`${id} ${pct(p)}`).join(', ')+
-    ` · score ${Number(r.score!.toFixed(3))} → ${r.requested}`;
+    ` → ${r.requested}`;
 }
 function currentRows(r:Success){
   const selected=r.picked??r.target;
-  const head=`${label(r)} · ${r.status}${selected?' → '+pair(selected)+clamp(r,selected)+suffix(r):''}`;
+  const via=r.dispatched?` = ${r.dispatched.model}`:'';
+  const head=`${label(r)} · ${r.status}${selected?' → '+pair(selected)+via+clamp(r,selected)+suffix(r):''}`;
   const byClass=r.evidence.kind==='probabilities'?r.evidence.byClass:null;
   const ranked=byClass ? [[r.classId,byClass[r.classId]!] as const,...Object.entries(byClass).filter(([id])=>id!==r.classId).sort((a,b)=>b[1]-a[1])]
     .map(([id,p])=>`${id} ${pct(p)}`).join(', ') : `${r.classId} · choice only, no probabilities`;
@@ -38,7 +39,7 @@ function currentRows(r:Success){
 function rows(r:Report) {
   if(r.ok && r.primary && r.effortEvidence)return currentRows(r); // old saved entries retain their original layout
   const lines=[`${label(r)} · ${r.status}`];
-  if(r.picked)lines.push(`User pick  ${pair(r.picked)}${clamp(r,r.picked)}`);
+  if(r.picked)lines.push(`User pick  ${pair(r.picked)}${r.dispatched?` = ${r.dispatched.model}`:''}${clamp(r,r.picked)}`);
   if(r.failure)lines.push(`Reason  ${r.failure}`);
   if(r.ok){
     lines.push(`Target  ${r.target ? pair(r.target)+clamp(r,r.target) : `unavailable (${r.unavailableReason})`}`,`Class   ${r.classId}`);
@@ -73,11 +74,12 @@ export function summary(r:Report) {
   const note=ignoredNote(r);return summaryBody(r)+(note?` | ${note}`:'');
 }
 function summaryBody(r:Report) {
-  const disposition=r.picked?` | user pick=${compact(pair(r.picked))}${clamp(r,r.picked)}`:r.failure?` | ${compact(r.failure)}`:'';
+  const disposition=r.picked?` | user pick=${compact(pair(r.picked))}${r.dispatched?` = ${compact(r.dispatched.model)}`:''}${clamp(r,r.picked)}`:r.failure?` | ${compact(r.failure)}`:'';
   if(!r.ok && r.mode==='auto')return `Auto · ${r.status}: ${compact(reason(r))}${disposition} | evidence unavailable | ${source(r,compact)}`;
   if(!r.ok)return `${label(r)}: Route blocked: ${compact(reason(r))} | evidence unavailable | ${source(r,compact)}`;
   const target=r.target ? `${compact(r.target.model)} · ${r.target.thinking}${clamp(r,r.target)}${clean(suffix(r))}` : `unavailable (${r.unavailableReason})`;
   const evidence=r.evidence.kind==='choice-only'?'choice only, no probabilities':few(Object.entries(r.evidence.byClass),([k,v])=>`${compact(k,32)}=${v}`);
   const eligible=few(r.candidates,c=>`${compact(c.classId,32)}: ${compact(c.model)} · ${c.thinking}`);
-  return `${label(r)}${r.mode==='auto'?` · ${r.status}`:''}: ${compact(r.classId)} → ${target} | ${evidence}${r.effortEvidence?' | effort='+compact(effortText(r),220):''} | why=${compact(r.why)}${disposition} | eligible=${eligible} | ${source(r,compact)}`;
+  const sent=r.dispatched && !r.picked?` | dispatched=${compact(r.dispatched.model)} · ${r.dispatched.thinking}`:'';
+  return `${label(r)}${r.mode==='auto'?` · ${r.status}`:''}: ${compact(r.classId)} → ${target}${sent} | ${evidence}${r.effortEvidence?' | effort='+compact(effortText(r),220):''} | why=${compact(r.why)}${disposition} | eligible=${eligible} | ${source(r,compact)}`;
 }
