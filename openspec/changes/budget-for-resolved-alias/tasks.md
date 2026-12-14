@@ -16,4 +16,4 @@
 
 ## 4. Full check
 
-- [ ] 4.1 `npm run typecheck && npm test` exit 0. Then, with a pi-cliproxyapi build that contains `expose-alias-resolution`, a `/route` preview in a live Pi with the owner's config shows quota read for `anthropic` / `openai` instead of `latest` (manual check, recorded in the change notes).
+- [x] 4.1 `npm run typecheck && npm test` exit 0. Then, with a pi-cliproxyapi build that contains `expose-alias-resolution`, a `/route` preview in a live Pi with the owner's config shows quota read for `anthropic` / `openai` instead of `latest` (manual check, recorded in the change notes). Evidence 2026-12-14: with pi-cliproxyapi 0.8.0 alias targets and the live CLIProxyAPI bridge, `latest/opus` read quota for `anthropic/claude-opus-5-5` (58% used vs 52.1% allowed → `latest/gpt-astra`, weekly-budget) and `latest/gpt-sol` for `openai/gpt-6.2-sol`; full suite incl. acceptance on Pi 1.7.0: 306/306.
