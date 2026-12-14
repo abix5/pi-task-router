@@ -1,6 +1,6 @@
 {
   "name": "pi-task-router",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Pick the model and thinking level for each Pi task with a classifier: /route preview, pi-task-router/auto model, subagent-ready, optional quota-aware substitutes",
   "license": "MIT",
   "type": "module",
